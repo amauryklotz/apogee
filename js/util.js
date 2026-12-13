@@ -64,6 +64,29 @@ export function appellationMillesime(vin) {
   return [vin.appellation, millesime].filter(Boolean).join(' · ');
 }
 
+// Nombre en français : 13.5 -> « 13,5 ».
+const nombreFr = (n) => String(Math.round(n * 100) / 100).replace('.', ',');
+
+// Lit un nombre décimal saisi ou renvoyé par l'IA (« 13,5 », « 13.5 % vol. »). Renvoie un nombre ou null.
+export function lireNombre(texte) {
+  if (typeof texte === 'number') return Number.isFinite(texte) ? texte : null;
+  const m = String(texte ?? '').replace(/\s/g, '').match(/\d+(?:[.,]\d+)?/);
+  return m ? Number(m[0].replace(',', '.')) : null;
+}
+
+// Degré d'alcool : 13.5 -> « 13,5 % vol. ». Vide si la valeur n'est pas un nombre.
+export function formaterDegre(degre) {
+  return typeof degre === 'number' && Number.isFinite(degre) ? `${nombreFr(degre)} % vol.` : '';
+}
+
+// Contenance en cl : 75 -> « 75 cl », 150 -> « Magnum 150 cl », 37.5 -> « Demi 37,5 cl ».
+export const NOMS_CONTENANCE = { 37.5: 'Demi', 150: 'Magnum', 300: 'Double magnum', 600: 'Impériale' };
+export function formaterContenance(cl) {
+  if (typeof cl !== 'number' || !Number.isFinite(cl) || cl <= 0) return '';
+  const nom = NOMS_CONTENANCE[cl];
+  return `${nom ? `${nom} ` : ''}${nombreFr(cl)} cl`;
+}
+
 // Pastille de statut (« À son apogée », etc.). La classe porte la couleur : statut-jeunesse, statut-apogee…
 export function pastilleStatut(phase, libelle) {
   return `<span class="statut statut-${phase}">${esc(libelle)}</span>`;

@@ -3,6 +3,13 @@
 Application web progressive (PWA) pour iPhone. Pas de serveur, pas d'étape de build : ce sont des fichiers statiques.
 Les données (vins, cave, souhaits, historique, photos d'étiquettes) sont stockées **uniquement sur l'appareil** (IndexedDB).
 
+## Nouveautés 1.4.0
+
+- **Vue 3D du plan** : dans Cave > Plan, le sélecteur propose « Face · 3D ». Le rangement s'affiche en 3D (Three.js), que l'on fait pivoter et zoomer au doigt. **Elle exige iOS 16.4 ou plus**, car elle repose sur un import map (`<script type="importmap">`) ; sur un iOS plus ancien, la vue de face reste disponible. Le code est dans `js/vue-plan3d.js` et `css/plan3d.css`.
+- **Fiche vin enrichie** : nouveaux champs degré d'alcool, contenance, classement, élevage, certification, température de service et accords mets-vins. Le scan les lit sur l'étiquette (la température et les accords sont déduits) et ne remplit plus « Notes ». « Actualiser » et le bouton groupé de complétion déduisent aussi la température, les accords et le degré ; les fiches déjà complétées redeviennent candidates une fois. La fiche n'affiche plus « Notes » (le champ reste dans le formulaire, tout en bas).
+- **Statistiques en proportion du total** : chaque barre indique « n · x % » (part du nombre total de bouteilles) et a un contour contrasté.
+- **Licence de Three.js** : Three.js 0.180.0 est embarqué dans `vendor/` (`three.module.min.js`, `three.core.min.js`, `OrbitControls.js`) sous licence MIT ; le texte de la licence est dans `vendor/three-LICENSE.txt`.
+
 ## Publier sur GitHub Pages
 
 1. Créez un dépôt **public** nommé `apogee` sur GitHub.
@@ -98,4 +105,5 @@ puis ouvrir http://localhost:8000/ (le service worker fonctionne sur `localhost`
 - `js/rangements.js`, `js/vue-plan.js`, `js/vue-rangement.js`, `js/modeles-caves.js` (plan de cave) ; `js/stats.js`, `js/vue-stats.js`, `js/prix.js` (statistiques, prix).
 - `js/scan.js` (scan d'étiquette, API Claude), `js/prefs.js` (réglages locaux : conservation, clé API).
 - `js/vue-*.js` : un fichier par écran. `js/ui.js` : boîtes de dialogue et petits composants.
-- `vendor/dexie.mjs`, `fonts/`, `icons/` : bibliothèque, polices et icônes embarquées (rien n'est chargé depuis Internet).
+- `js/vue-plan3d.js`, `css/plan3d.css` : vue 3D du plan.
+- `vendor/dexie.mjs`, `vendor/three*.js`, `vendor/OrbitControls.js` (Three.js, licence MIT : `vendor/three-LICENSE.txt`), `fonts/`, `icons/` : bibliothèque, polices et icônes embarquées (rien n'est chargé depuis Internet).

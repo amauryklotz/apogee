@@ -1,7 +1,7 @@
 // Service worker d'Apogée : fait fonctionner l'app hors-ligne.
 // Pour publier une nouvelle version : changer le numéro ci-dessous (apogee-v2, v3...)
 // et republier. Les anciens caches sont supprimés à l'activation.
-const CACHE = 'apogee-v7';
+const CACHE = 'apogee-v8';
 
 // Tous les fichiers de l'app (chemins relatifs à ce fichier, donc valables sous /apogee/).
 const FICHIERS = [
@@ -10,6 +10,7 @@ const FICHIERS = [
   './manifest.webmanifest',
   './css/app.css',
   './css/fonts.css',
+  './css/plan3d.css',
   './js/main.js',
   './js/db.js',
   './js/ui.js',
@@ -27,6 +28,7 @@ const FICHIERS = [
   './js/statuts.js',
   './js/stats.js',
   './js/vue-plan.js',
+  './js/vue-plan3d.js',
   './js/vue-rangement.js',
   './js/vue-stats.js',
   './js/vue-liste.js',
@@ -34,6 +36,10 @@ const FICHIERS = [
   './js/vue-fiche.js',
   './js/vue-reglages.js',
   './vendor/dexie.mjs',
+  './vendor/three.module.min.js',
+  './vendor/three.core.min.js',
+  './vendor/OrbitControls.js',
+  './vendor/three-LICENSE.txt',
   './icons/apple-touch-icon.png',
   './icons/icon-192.png',
   './icons/icon-512.png',

@@ -6,21 +6,39 @@ import { estimerPrix } from './prix.js';
 import { ErreurScan, messageErreur } from './scan.js';
 import { lireCleApi } from './prefs.js';
 import { entete, feuille } from './ui.js';
-import { esc, pluriel, formaterEuros, PASTILLES, COULEURS_STATUT } from './util.js';
+import { esc, pluriel, formaterEuros, PASTILLES } from './util.js';
 import { ouvrirListeAvecRecherche } from './vue-liste.js';
 
 // Erreurs qui arrêtent tout le lot (inutile de continuer).
 const ERREURS_FATALES = ['cle', 'invalide', 'recherche-web', 'occupe', 'hors-ligne', 'reseau', 'http'];
 
-function section(titre, lignes, { cliquable = false, couleur = null, note = '' } = {}) {
+// Pour le fond de chaque barre : { fond, contour }. Le contour garde la barre visible sur la piste (contraste non textuel >= 3:1).
+const BORDEAUX = '#6B1A2B';
+const OR_FONCE = '#8C6A2F';
+const ARDOISE = '#6E6466';
+const BARRES_STATUT = {
+  jeunesse: { fond: '#FFFFFF', contour: BORDEAUX },
+  maturite: { fond: '#F1E4E2', contour: OR_FONCE },
+  apogee: { fond: '#C9A66B', contour: OR_FONCE },
+  declin: { fond: BORDEAUX, contour: BORDEAUX },
+  passe: { fond: '#EDE8E7', contour: ARDOISE }
+};
+const barreCouleur = (hex) => ({ fond: hex, contour: hex === PASTILLES.Rouge ? BORDEAUX : (hex === PASTILLES.Autre ? ARDOISE : OR_FONCE) });
+const BARRE_OR = { fond: '#C9A66B', contour: OR_FONCE };
+
+// Part du total, en français : 33 %.
+const pourcent = (n, total) => `${Math.round((n / total) * 100)} %`;
+
+// total : nombre de bouteilles de la cave. Chaque barre est la part du total (un vin à plusieurs cépages compte dans chacun).
+function section(titre, lignes, total, { cliquable = false, style = null, note = '' } = {}) {
   if (lignes.length === 0) return '';
-  const max = Math.max(...lignes.map((l) => l.bouteilles));
   const barres = lignes.map((l) => {
-    const fond = couleur ? couleur(l) : 'var(--or)';
-    const valeur = `${pluriel(l.bouteilles, 'bouteille', 'bouteilles')}${l.valeur > 0 ? ` · ${formaterEuros(l.valeur)}` : ''}`;
+    const { fond, contour } = style ? style(l) : BARRE_OR;
+    const largeur = Math.min(100, Math.max(3, (l.bouteilles / total) * 100));
+    const valeur = `${l.bouteilles} · ${pourcent(l.bouteilles, total)}${l.valeur > 0 ? ` · ${formaterEuros(l.valeur)}` : ''}`;
     const contenu = `<span class="barre-libelle">${esc(l.libelle)}</span>
-      <span class="barre-piste"><i style="width:${Math.max(3, (l.bouteilles / max) * 100)}%;background:${fond}"></i></span>
-      <span class="barre-valeur">${valeur}</span>`;
+      <span class="barre-valeur">${valeur}</span>
+      <span class="barre-piste"><i style="width:${largeur}%;background:${fond};border-color:${contour}"></i></span>`;
     return cliquable && !l.autres
       ? `<li><button type="button" class="barre barre-lien" data-recherche="${esc(l.libelle)}">${contenu}</button></li>`
       : `<li><div class="barre">${contenu}</div></li>`;
@@ -71,12 +89,13 @@ export async function vueStats(racine, bilan = '') {
         <button type="button" class="bouton bouton-secondaire" id="estimer-lot" ${sansPrix.length ? '' : 'disabled'}>Estimer les prix manquants</button>
       </section>
 
-      ${section('Par couleur', s.parCouleur, { couleur: (l) => PASTILLES[l.libelle] || PASTILLES.Autre })}
-      ${section('Par statut', s.parStatut, { couleur: (l) => COULEURS_STATUT[l.phase].fond === '#FFFFFF' ? COULEURS_STATUT[l.phase].bordure : COULEURS_STATUT[l.phase].fond })}
-      ${section('Par région', s.parRegion, { cliquable: true })}
-      ${section('Par appellation', s.parAppellation, { cliquable: true, note: s.parAppellation.some((l) => l.autres) ? 'Les 10 premières appellations, les autres sont regroupées.' : '' })}
-      ${section('Par cépage', s.parCepage, { cliquable: true, note: 'Un assemblage compte pour chacun de ses cépages.' })}
-      ${section('Par millésime', millesimes)}
+      <p class="secondaire">Répartition des bouteilles : nombre · part du total.</p>
+      ${section('Par couleur', s.parCouleur, t.bouteilles, { style: (l) => barreCouleur(PASTILLES[l.libelle] || PASTILLES.Autre) })}
+      ${section('Par statut', s.parStatut, t.bouteilles, { style: (l) => BARRES_STATUT[l.phase] })}
+      ${section('Par région', s.parRegion, t.bouteilles, { cliquable: true })}
+      ${section('Par appellation', s.parAppellation, t.bouteilles, { cliquable: true, note: s.parAppellation.some((l) => l.autres) ? 'Les 10 premières appellations, les autres sont regroupées.' : '' })}
+      ${section('Par cépage', s.parCepage, t.bouteilles, { cliquable: true, note: 'Un assemblage compte pour chacun de ses cépages : la part est celle des bouteilles qui contiennent ce cépage.' })}
+      ${section('Par millésime', millesimes, t.bouteilles)}
     </section>`;
 
   // Toucher une barre : liste de la cave avec la recherche préremplie.

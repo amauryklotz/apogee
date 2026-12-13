@@ -17,6 +17,10 @@
 
   <link rel="stylesheet" href="./css/fonts.css">
   <link rel="stylesheet" href="./css/app.css">
+  <link rel="stylesheet" href="./css/plan3d.css">
+
+  <!-- Import map : permet à OrbitControls (vendor/) de trouver Three.js. Three.js n'est chargé qu'en vue 3D du plan. -->
+  <script type="importmap">{ "imports": { "three": "./vendor/three.module.min.js" } }</script>
 </head>
 <body>
   <!-- Bandeau affiché quand une nouvelle version de l'app est prête -->

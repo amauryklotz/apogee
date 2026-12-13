@@ -453,8 +453,8 @@ dialog.feuille::backdrop { background: rgba(58, 13, 24, 0.45); }
 .barre-lien:active { background: var(--rose); }
 .barre-libelle { font-weight: 500; overflow-wrap: anywhere; }
 .barre-valeur { font-size: 13px; color: var(--ardoise); text-align: right; }
-.barre-piste { grid-column: 1 / -1; display: block; height: 8px; background: var(--rose); border-radius: 4px; overflow: hidden; }
-.barre-piste i { display: block; height: 100%; border-radius: 4px; }
+.barre-piste { grid-column: 1 / -1; display: block; height: 12px; background: var(--rose); border-radius: 6px; overflow: hidden; }
+.barre-piste i { display: block; height: 100%; border: 2px solid; border-radius: 6px; box-sizing: border-box; }
 
 /* Lien dans une phrase, avec une cible tactile de 44 px de haut */
 .lien-cible { display: inline-flex; align-items: center; min-height: 44px; min-width: 44px; padding: 0 4px; }

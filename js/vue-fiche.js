@@ -3,7 +3,7 @@ import {
   lireFiche, boireBouteille, ajouterBouteille, mettreEnCave, mettreAuxSouhaits, supprimerVin,
   ajouterFenetre, supprimerFenetre, definirReference, enregistrerPrixMarche, db
 } from './db.js';
-import { esc, html, pastille, pastilleStatut, adressePhoto, formaterDate, dateDuJour, pluriel, formaterEuros } from './util.js';
+import { esc, html, pastille, pastilleStatut, adressePhoto, formaterDate, dateDuJour, pluriel, formaterEuros, formaterDegre, formaterContenance } from './util.js';
 import { positionsDuVin, listerRangements, nomEtagere } from './rangements.js';
 import { ouvrirPlan } from './vue-plan.js';
 import { estimerPrix } from './prix.js';
@@ -103,6 +103,7 @@ export async function vueFiche(racine, id) {
   const aujourdhui = new Date();
   const statut = calculerStatut(vin, { cave, fenetres, conservation: lireConservation(), aujourdhui });
   const rafraichir = () => vueFiche(racine, id);
+  const degre = formaterDegre(vin.degre);
 
   const blocCave = cave ? `
     <section class="carte-fiche">
@@ -221,7 +222,7 @@ export async function vueFiche(racine, id) {
       <div class="fiche-titre">
         <h2 class="fiche-domaine">${esc(vin.domaine || vin.cuvee)}</h2>
         ${vin.domaine && vin.cuvee ? `<p class="fiche-cuvee">${esc(vin.cuvee)}</p>` : ''}
-        <p class="fiche-couleur">${pastille(vin.couleur)} <span>${esc(vin.couleur)}</span>${origine.couleur === 'deduit' ? ' <span class="mention-deduit">déduit</span>' : ''}</p>
+        <p class="fiche-couleur">${pastille(vin.couleur)} <span>${esc(vin.couleur)}</span>${origine.couleur === 'deduit' ? ' <span class="mention-deduit">déduit</span>' : ''}${degre ? `<span class="fiche-sep" aria-hidden="true"> · </span><span class="fiche-degre">${esc(degre)}</span>${origine.degre === 'deduit' ? ' <span class="mention-deduit">déduit</span>' : ''}` : ''}</p>
       </div>
 
       ${blocCave}${blocEmplacements}${blocSouhait}${blocAucun}
@@ -230,13 +231,25 @@ export async function vueFiche(racine, id) {
         <h2 class="etiquette-or">Détails</h2>
         <dl class="details">
           ${ligneDetail('Appellation', vin.appellation, origine.appellation === 'deduit')}
+          ${ligneDetail('Classement', vin.classement)}
           ${ligneDetail('Région', vin.region, origine.region === 'deduit')}
           ${ligneDetail('Pays', vin.pays, origine.pays === 'deduit')}
           ${ligneDetail('Millésime', vin.millesime ? String(vin.millesime) : 'Non millésimé')}
           ${ligneDetail('Cépages', vin.cepages, origine.cepages === 'deduit')}
-          ${ligneDetail('Notes', vin.notes)}
+          ${ligneDetail('Degré', degre, origine.degre === 'deduit')}
+          ${ligneDetail('Contenance', formaterContenance(vin.contenance))}
+          ${ligneDetail('Élevage', vin.elevage)}
+          ${ligneDetail('Certification', vin.certification)}
         </dl>
       </section>
+
+      ${vin.temperatureService || vin.accords ? `<section class="carte-fiche" id="section-service">
+        <h2 class="etiquette-or">Service</h2>
+        <dl class="details">
+          ${ligneDetail('Température', vin.temperatureService, origine.temperatureService === 'deduit')}
+          ${ligneDetail('Accords', vin.accords, origine.accords === 'deduit')}
+        </dl>
+      </section>` : ''}
 
       ${blocValeur}
 

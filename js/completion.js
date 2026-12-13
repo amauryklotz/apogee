@@ -8,10 +8,25 @@ import { COULEURS } from './util.js';
 import { toast } from './ui.js';
 
 const MAX_ESSAIS = 3;
-const CHAMPS_DEDUCTIBLES = ['cepages', 'region', 'pays', 'couleur'];
+const CHAMPS_DEDUCTIBLES = ['cepages', 'region', 'pays', 'couleur', 'temperatureService', 'accords', 'degre'];
+// Version du jeu de champs complétés : les fiches déjà traitées avec une version plus ancienne redeviennent candidates (1.4.0 : service et degré).
+const VERSION_COMPLETION = 2;
 
 const vide = (v) => v === undefined || v === null || String(v).trim() === '';
 const manque = (vin, nom) => (nom === 'couleur' ? !COULEURS.includes(vin.couleur) : vide(vin[nom]));
+
+// Applique la réponse de l'IA aux seuls champs vides du vin. Renvoie { modifs, origines } ; tout champ ajouté est marqué « déduit ».
+function appliquerDeduction(vin, deduit) {
+  const modifs = {};
+  const origines = { ...(vin.origines || {}) };
+  for (const nom of ['region', 'pays', 'cepages', 'temperatureService', 'accords', 'degre']) {
+    const v = deduit[nom] && deduit[nom].valeur;
+    if (v !== null && v !== undefined && v !== '' && vide(vin[nom])) { modifs[nom] = v; origines[nom] = 'deduit'; }
+  }
+  const c = deduit.couleur && deduit.couleur.valeur;
+  if (c && COULEURS.includes(c) && !COULEURS.includes(vin.couleur)) { modifs.couleur = c; origines.couleur = 'deduit'; }
+  return { modifs, origines };
+}
 
 // Empreinte des champs du vin : si elle change, le vin est de nouveau candidat.
 export const signature = (vin) => ['domaine', 'cuvee', 'appellation', 'millesime', 'region', 'pays', 'couleur', 'cepages']
@@ -23,7 +38,7 @@ export function aCompleter(vin) {
   if (!CHAMPS_DEDUCTIBLES.some((n) => manque(vin, n))) return false;
   if (vide(vin.domaine) && vide(vin.cuvee) && vide(vin.appellation)) return false;
   const a = vin.completionAuto;
-  if (!a) return true;
+  if (!a || a.v !== VERSION_COMPLETION) return true;
   if (a.statut === 'erreur') return (a.essais || 1) < MAX_ESSAIS;
   return a.signature !== signature(vin); // « ok » ou « rien » : seulement si un champ a changé
 }
@@ -67,23 +82,18 @@ export async function lancerCompletion({ limite = null } = {}) {
       if (vin.millesime) connus.millesime = vin.millesime;
       if (COULEURS.includes(vin.couleur)) connus.couleur = vin.couleur;
       let statut = 'rien';
-      const modifs = {};
-      const origines = { ...(vin.origines || {}) };
+      let modifs = {};
+      let origines = {};
       try {
         const deduit = await completerChamps(cle, connus);
-        for (const nom of ['region', 'pays', 'cepages']) {
-          const v = deduit[nom] && deduit[nom].valeur;
-          if (v && vide(vin[nom])) { modifs[nom] = v; origines[nom] = 'deduit'; }
-        }
-        const c = deduit.couleur && deduit.couleur.valeur;
-        if (c && COULEURS.includes(c) && !COULEURS.includes(vin.couleur)) { modifs.couleur = c; origines.couleur = 'deduit'; }
+        ({ modifs, origines } = appliquerDeduction(vin, deduit));
         if (Object.keys(modifs).length) statut = 'ok';
       } catch (erreur) {
         const type = erreur instanceof ErreurScan ? erreur.type : 'autre';
         // Clé ou crédit : on arrête tout le lot, sans rien noter.
         if (type === 'invalide' || (type === 'http' && erreur.statut === 400)) { erreurArret = erreur; break; }
         const essais = ((vin.completionAuto && vin.completionAuto.statut === 'erreur' && vin.completionAuto.essais) || 0) + 1;
-        await db.vins.update(vin.id, { completionAuto: { date: new Date().toISOString(), statut: 'erreur', essais, signature: signature(vin) } });
+        await db.vins.update(vin.id, { completionAuto: { date: new Date().toISOString(), statut: 'erreur', essais, signature: signature(vin), v: VERSION_COMPLETION } });
         traites++;
         if (type === 'hors-ligne' || type === 'reseau' || type === 'occupe') { erreurArret = erreur; break; }
         continue;
@@ -91,7 +101,7 @@ export async function lancerCompletion({ limite = null } = {}) {
       const apres = { ...vin, ...modifs };
       await db.vins.update(vin.id, {
         ...modifs, origines,
-        completionAuto: { date: new Date().toISOString(), statut, essais: 0, signature: signature(apres) }
+        completionAuto: { date: new Date().toISOString(), statut, essais: 0, signature: signature(apres), v: VERSION_COMPLETION }
       });
       traites++;
       if (statut === 'ok') completes++;
@@ -118,18 +128,11 @@ export async function completerVin(vinId) {
   if (vin.millesime) connus.millesime = vin.millesime;
   if (COULEURS.includes(vin.couleur)) connus.couleur = vin.couleur;
   const deduit = await completerChamps(lireCleApi(), connus);
-  const modifs = {};
-  const origines = { ...(vin.origines || {}) };
-  for (const nom of ['region', 'pays', 'cepages']) {
-    const v = deduit[nom] && deduit[nom].valeur;
-    if (v && vide(vin[nom])) { modifs[nom] = v; origines[nom] = 'deduit'; }
-  }
-  const c = deduit.couleur && deduit.couleur.valeur;
-  if (c && COULEURS.includes(c) && !COULEURS.includes(vin.couleur)) { modifs.couleur = c; origines.couleur = 'deduit'; }
+  const { modifs, origines } = appliquerDeduction(vin, deduit);
   const n = Object.keys(modifs).length;
   await db.vins.update(vin.id, {
     ...modifs, origines,
-    completionAuto: { date: new Date().toISOString(), statut: n ? 'ok' : 'rien', essais: 0, signature: signature({ ...vin, ...modifs }) }
+    completionAuto: { date: new Date().toISOString(), statut: n ? 'ok' : 'rien', essais: 0, signature: signature({ ...vin, ...modifs }), v: VERSION_COMPLETION }
   });
   return n;
 }

@@ -58,7 +58,7 @@ export function trouverAppellation(vin) {
 // Premier niveau (dans l'ordre de la table) dont un mot apparaît dans appellation + cuvée + domaine.
 export function trouverNiveau(entree, vin) {
   if (!entree || !entree.niveaux) return null;
-  const texte = normaliserTexte(`${vin.appellation ?? ''} ${vin.cuvee ?? ''} ${vin.domaine ?? ''}`);
+  const texte = normaliserTexte(`${vin.appellation ?? ''} ${vin.cuvee ?? ''} ${vin.domaine ?? ''} ${vin.classement ?? ''}`);
   return entree.niveaux.find((n) => n.mots.some((mot) => contientMots(texte, mot))) || null;
 }
 

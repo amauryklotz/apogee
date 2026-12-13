@@ -231,6 +231,16 @@ export function verifierSauvegarde(obj) {
   return null;
 }
 
+// Degré et contenance : nombre positif, sinon le champ est retiré (anciennes sauvegardes : absents).
+function nettoyerNombres(vin) {
+  const sortie = { ...vin };
+  for (const nom of ['degre', 'contenance']) {
+    if (sortie[nom] === undefined || sortie[nom] === null) continue;
+    if (typeof sortie[nom] !== 'number' || !Number.isFinite(sortie[nom]) || sortie[nom] <= 0) delete sortie[nom];
+  }
+  return sortie;
+}
+
 // Remplace toutes les données par celles de la sauvegarde, en une seule transaction.
 export async function importerSauvegarde(obj) {
   await db.transaction('rw', TABLES.map((nom) => db[nom]), async () => {
@@ -240,8 +250,9 @@ export async function importerSauvegarde(obj) {
       if (nom === 'rangements') lignes = lignes.map((r) => nettoyerRangement({ ...r, etageres: (r.etageres || []).map((e) => ({ ...e })) }));
       if (nom === 'vins') {
         // Les data URL redeviennent des Blob.
+        // Les champs numériques ajoutés en 1.4.0 (degre, contenance) sont facultatifs : une valeur invalide est écartée.
         lignes = lignes.map(({ photoDataUrl, ...vin }) => (
-          { ...vin, photo: (typeof photoDataUrl === 'string' && dataUrlVersBlob(photoDataUrl)) || null }
+          { ...nettoyerNombres(vin), photo: (typeof photoDataUrl === 'string' && dataUrlVersBlob(photoDataUrl)) || null }
         ));
       }
       await db[nom].bulkAdd(lignes);

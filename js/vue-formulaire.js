@@ -1,6 +1,6 @@
 // Écran « Ajouter un vin » (saisie manuelle) et « Modifier » (même formulaire, prérempli).
 import { db, ajouterVin, modifierVin } from './db.js';
-import { esc, html, normaliser, adressePhoto, lirePrix, COULEURS } from './util.js';
+import { esc, html, adressePhoto, lirePrix, lireNombre, COULEURS } from './util.js';
 import { entete, selecteurQuantite, toast } from './ui.js';
 import { lireCleApi } from './prefs.js';
 import { preparerImage, lireEtiquette, completerChamps, messageErreur, ErreurScan } from './scan.js';
@@ -27,6 +27,18 @@ function remplirChamp(form, nom, valeur, origine = 'etiquette') {
   return true;
 }
 
+const CONTENANCES = [37.5, 50, 75, 150, 300];
+const texteCl = (n) => String(n).replace('.', ',');
+
+// Contenance : une valeur de la liste, ou « Autre » avec le champ libre. null = ne rien changer.
+function mettreContenance(form, cl, origine = 'etiquette') {
+  if (cl === null || cl === undefined) return;
+  if (CONTENANCES.includes(cl)) form.elements.contenance.value = String(cl);
+  else { form.elements.contenance.value = 'autre'; form.elements.contenanceAutre.value = texteCl(cl); }
+  form.elements.contenanceAutre.closest('.champ').hidden = form.elements.contenance.value !== 'autre';
+  marquer(form, 'contenance', origine);
+}
+
 // Reporte le résultat du scan dans le formulaire. Renvoie true si au moins un champ est déduit.
 // lu : { champ: { valeur, origine } } (voir normaliserChamps dans scan.js).
 function prerempli(form, lu) {
@@ -36,11 +48,7 @@ function prerempli(form, lu) {
     if (remplirChamp(form, nom, valeur, lu[nom] ? lu[nom].origine : 'etiquette') && lu[nom] && lu[nom].origine === 'deduit') deduit = true;
   };
   mettre('domaine', texte('domaine'));
-  // Les mentions (« 1er cru »…) sont ajoutées à la cuvée pour que l'estimation reconnaisse le niveau.
-  const mentions = texte('mentions').trim();
-  let cuvee = texte('cuvee').trim();
-  if (mentions && !normaliser(cuvee).includes(normaliser(mentions))) cuvee = [cuvee, mentions].filter(Boolean).join(' ');
-  remplirChamp(form, 'cuvee', cuvee, 'etiquette');
+  mettre('cuvee', texte('cuvee'));
   mettre('appellation', texte('appellation'));
   mettre('region', texte('region'));
   mettre('pays', texte('pays'));
@@ -56,7 +64,9 @@ function prerempli(form, lu) {
     remplirChamp(form, 'millesime', millesime, 'etiquette');
   }
   mettre('cepages', texte('cepages'));
-  remplirChamp(form, 'notes', texte('remarques'), 'etiquette');
+  for (const nom of ['classement', 'elevage', 'certification', 'temperatureService', 'accords']) mettre(nom, texte(nom));
+  if (lu.degre.valeur !== null) mettre('degre', String(lu.degre.valeur).replace('.', ','));
+  mettreContenance(form, lu.contenance.valeur);
   return deduit;
 }
 
@@ -64,8 +74,9 @@ function prerempli(form, lu) {
 // Renvoie le nombre de champs remplis.
 function appliquerDeductions(form, deduit, couleurLibre) {
   let n = 0;
-  for (const nom of ['appellation', 'region', 'pays', 'cepages']) {
-    const valeur = deduit[nom] && deduit[nom].valeur;
+  for (const nom of ['appellation', 'region', 'pays', 'cepages', 'temperatureService', 'accords', 'degre']) {
+    let valeur = deduit[nom] && deduit[nom].valeur;
+    if (nom === 'degre' && valeur !== null && valeur !== undefined) valeur = texteCl(valeur);
     if (valeur && form.elements[nom].value.trim() === '') { remplirChamp(form, nom, valeur, 'deduit'); n++; }
   }
   const couleur = deduit.couleur && deduit.couleur.valeur;
@@ -100,14 +111,34 @@ function lireFormulaire(form) {
   }
 
   // Origines : les champs encore marqués « déduit » (non modifiés à la main) sont notés sur le vin.
+  // Degré et contenance : facultatifs, virgule acceptée.
+  let degre = null;
+  if (v('degre')) {
+    degre = lireNombre(v('degre'));
+    if (degre === null || !/^\d+(?:[.,]\d+)?$/.test(v('degre').replace(/\s*(%\s*vol\.?|°|%)$/i, '').trim()) || degre < 0.5 || degre > 25) {
+      return { erreur: 'Le degré doit être un nombre entre 0,5 et 25 (par exemple 13,5).', champ: 'degre' };
+    }
+  }
+  let contenance = null;
+  const choixContenance = form.elements.contenance.value;
+  if (choixContenance === 'autre') {
+    const t = v('contenanceAutre');
+    if (t) {
+      contenance = /^\d+(?:[.,]\d+)?$/.test(t) ? Number(t.replace(',', '.')) : null;
+      if (contenance === null || contenance < 5 || contenance > 1500) return { erreur: 'La contenance doit être un nombre de cl (par exemple 62).', champ: 'contenanceAutre' };
+    }
+  } else if (choixContenance) contenance = Number(choixContenance);
+
   const origines = {};
-  for (const nom of ['appellation', 'region', 'pays', 'couleur', 'cepages']) {
+  for (const nom of ['appellation', 'region', 'pays', 'couleur', 'cepages', 'temperatureService', 'accords', 'degre']) {
     if (form.elements[nom].closest('.champ').classList.contains('champ-deduit')) origines[nom] = 'deduit';
   }
   return {
     champs: {
       domaine, cuvee, appellation: v('appellation'), region: v('region'), pays: v('pays'),
-      couleur: form.elements.couleur.value, millesime, cepages: v('cepages'), notes: v('notes'), origines
+      couleur: form.elements.couleur.value, millesime, cepages: v('cepages'),
+      classement: v('classement'), degre, contenance, elevage: v('elevage'), certification: v('certification'),
+      temperatureService: v('temperatureService'), accords: v('accords'), notes: v('notes'), origines
     }
   };
 }
@@ -119,7 +150,7 @@ function champTexte(nom, libelle, valeur, extra = '') {
 
 export async function vueFormulaire(racine, id = null) {
   const modification = id !== null;
-  let vin = { domaine: '', cuvee: '', appellation: '', region: '', pays: 'France', couleur: 'Rouge', millesime: null, cepages: '', notes: '' };
+  let vin = { domaine: '', cuvee: '', appellation: '', region: '', pays: 'France', couleur: 'Rouge', millesime: null, cepages: '', notes: '', contenance: 75 };
   let ligneCave = null;
   let nonMillesime = false;
 
@@ -130,6 +161,11 @@ export async function vueFormulaire(racine, id = null) {
     ligneCave = await db.cave.where('vinId').equals(id).first();
     nonMillesime = vin.millesime === null;
   }
+
+  // Contenance : valeur de la liste, « Autre » pour une autre valeur, « Non renseignée » pour un vin sans contenance (modification).
+  const contenanceConnue = typeof vin.contenance === 'number';
+  const contenanceAutre = contenanceConnue && !CONTENANCES.includes(vin.contenance);
+  const contenanceChoisie = contenanceConnue ? vin.contenance : null;
 
   racine.innerHTML = `
     ${entete({ titre: modification ? 'Modifier le vin' : 'Ajouter un vin', retour: modification ? `#/vin/${id}` : '#/cave' })}
@@ -166,12 +202,32 @@ export async function vueFormulaire(racine, id = null) {
           <span>Non millésimé</span></label>
       </div>
       ${champTexte('cepages', 'Cépages', vin.cepages)}
-      <label class="champ"><span>Notes</span>
-        <textarea name="notes" rows="3">${esc(vin.notes)}</textarea></label>
+      ${champTexte('classement', 'Classement (facultatif)', vin.classement ?? '', 'placeholder="ex. Grand Cru Classé en 1855" autocapitalize="sentences"')}
+      <div class="champ-double">
+        <label class="champ"><span>Degré (% vol.)</span>
+          <input type="text" name="degre" inputmode="decimal" autocomplete="off" placeholder="ex. 13,5"
+                 value="${typeof vin.degre === 'number' ? texteCl(vin.degre) : ''}"></label>
+        <label class="champ"><span>Contenance</span>
+          <select name="contenance">
+            ${modification && !contenanceConnue ? '<option value="">Non renseignée</option>' : ''}
+            ${CONTENANCES.map((c) => `<option value="${c}" ${c === contenanceChoisie ? 'selected' : ''}>${texteCl(c)} cl</option>`).join('')}
+            <option value="autre" ${contenanceAutre ? 'selected' : ''}>Autre</option>
+          </select></label>
+      </div>
+      <label class="champ" ${contenanceAutre ? '' : 'hidden'}><span>Contenance (cl)</span>
+        <input type="text" name="contenanceAutre" inputmode="decimal" autocomplete="off" placeholder="ex. 62" value="${contenanceAutre ? texteCl(vin.contenance) : ''}"></label>
+      ${champTexte('elevage', 'Élevage (facultatif)', vin.elevage ?? '', 'placeholder="ex. 18 mois en fût de chêne"')}
+      ${champTexte('certification', 'Certification (facultatif)', vin.certification ?? '', 'placeholder="ex. Bio, Biodynamie, HVE"')}
+      ${champTexte('temperatureService', 'Température de service', vin.temperatureService ?? '', 'placeholder="ex. 16–18 °C"')}
+      <label class="champ"><span>Accords mets-vins</span>
+        <textarea name="accords" rows="2" placeholder="ex. Agneau, fromages affinés">${esc(vin.accords ?? '')}</textarea></label>
       ${modification && ligneCave ? champTexte('emplacement', 'Emplacement en cave (facultatif)', ligneCave.emplacement || '') : ''}
       ${modification && ligneCave ? `<label class="champ"><span>Prix d'achat par bouteille (€), facultatif</span>
         <input type="text" name="prixAchat" inputmode="decimal" autocomplete="off" placeholder="ex. 24,50"
                value="${typeof ligneCave.prixAchat === 'number' ? String(ligneCave.prixAchat).replace('.', ',') : ''}"></label>` : ''}
+
+      <label class="champ"><span>Notes personnelles (facultatif)</span>
+        <textarea name="notes" rows="3">${esc(vin.notes)}</textarea></label>
 
       ${lireCleApi() ? `<div class="completer">
         <button type="button" class="bouton bouton-secondaire" id="bouton-completer">Compléter les champs manquants</button>
@@ -189,6 +245,11 @@ export async function vueFormulaire(racine, id = null) {
   form.elements.nonMillesime.addEventListener('change', () => {
     form.elements.millesime.disabled = form.elements.nonMillesime.checked;
     if (form.elements.nonMillesime.checked) form.elements.millesime.value = '';
+  });
+
+  // Contenance « Autre » : champ libre en cl.
+  form.elements.contenance.addEventListener('change', () => {
+    form.elements.contenanceAutre.closest('.champ').hidden = form.elements.contenance.value !== 'autre';
   });
 
   // Modification : les champs déduits plus tôt portent leur marqueur.

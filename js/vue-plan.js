@@ -9,6 +9,7 @@ import {
 import { MODELES_CAVES } from './modeles-caves.js';
 import { esc, html, normaliser, pastilleStatut, PASTILLES, COULEURS_STATUT, pluriel } from './util.js';
 import { feuille, toast, confirmer } from './ui.js';
+import { lireVue, ecrireVue, monterPlan3d, libererPlan3d } from './vue-plan3d.js';
 
 // État du plan, gardé tant que l'app est ouverte.
 const etat = { rangementId: null, couleur: 'vin', mode: null, surligne: null };
@@ -45,6 +46,7 @@ export async function vuePlan(zone) {
 }
 
 async function dessiner(zone) {
+  libererPlan3d();
   const [elements, rangements, positions] = await Promise.all([caveAvecStatuts(), listerRangements(), listerPositions()]);
 
   if (rangements.length === 0) {
@@ -94,6 +96,8 @@ async function dessiner(zone) {
     // Rangées égales : P places, au plus « facade » par rangée (10 places, facade 7 : 5 + 5).
     colonnesDe = (P) => Math.ceil(P / Math.ceil(P / colonnes));
   }
+  // Vue 3D : désactivée pendant un placement ou un déplacement, qui se font de face.
+  const vue3d = lireVue() === '3d' && !etat.mode;
   const compteurTb = tb ? comptesCulsCols(rangement) : null;
 
   // Bandeau de mode (placement ou déplacement).
@@ -187,23 +191,33 @@ async function dessiner(zone) {
       ${nbNonPlacees > 0
         ? `<button type="button" class="lien-inline" data-action="non-placees">${pluriel(nbNonPlacees, 'bouteille non placée', 'bouteilles non placées')}</button>`
         : '0 bouteille non placée'}</p>
+    <div class="segments segments-vue" role="group" aria-label="Type de vue">
+      <button type="button" data-vue="face" aria-pressed="${!vue3d}">Face</button>
+      <button type="button" data-vue="3d" aria-pressed="${vue3d}">3D</button>
+    </div>
     <div class="segments segments-couleur" role="group" aria-label="Colorer les places">
       <button type="button" data-couleur="vin" aria-pressed="${etat.couleur === 'vin'}">Couleur du vin</button>
       <button type="button" data-couleur="statut" aria-pressed="${etat.couleur === 'statut'}">Statut</button>
     </div>
-    ${tb ? `<div class="segments segments-cote" role="group" aria-label="Côté affiché">
+    ${tb && !vue3d ? `<div class="segments segments-cote" role="group" aria-label="Côté affiché">
       <button type="button" data-cote="culs" aria-pressed="${cote === 'culs'}">Côté culs</button>
       <button type="button" data-cote="cols" aria-pressed="${cote === 'cols'}">Côté cols</button>
     </div>` : ''}
     ${bandeauProjection}
     ${bandeauModele}
     ${bandeau}
-    <div class="plan-defile" id="plan-defile">${lignes}</div>
+    ${vue3d ? '<div id="plan-3d"></div>' : `<div class="plan-defile" id="plan-defile">${lignes}</div>`}
     <p class="secondaire legende-plan">${etat.couleur === 'statut'
       ? ['jeunesse', 'maturite', 'apogee', 'declin', 'passe'].map((ph) => pastilleStatut(ph, { jeunesse: 'En garde', maturite: 'Prêt à boire', apogee: 'À son apogée', declin: 'À boire vite', passe: 'Passé' }[ph])).join(' ')
-      : (tb ? `Grands cercles : côté ${cote}. Petits cercles : côté opposé, touchez-en un pour changer de côté. Pointillés : place libre.` : 'Touchez une place pour voir la bouteille. Cercle en pointillés : place libre.')}</p>`;
+      : vue3d ? 'Touchez une bouteille pour voir le vin. Glissez pour tourner, pincez pour zoomer.' : (tb ? `Grands cercles : côté ${cote}. Petits cercles : côté opposé, touchez-en un pour changer de côté. Pointillés : place libre.` : 'Touchez une place pour voir la bouteille. Cercle en pointillés : place libre.')}</p>`;
 
   const redessiner = () => dessiner(zone);
+
+  if (vue3d) {
+    const contenant = zone.querySelector('#plan-3d');
+    monterPlan3d(contenant, { rangement, positions: positionsRangement, parVin, couleur: etat.couleur, surligne: etat.surligne })
+      .then((res) => { if (!res.ok && contenant.isConnected) { ecrireVue('face'); toast(res.message); redessiner(); } });
+  }
 
   zone.onclick = async (e) => {
     if (e.target.closest('[data-bascule]')) { // petit cercle : change de côté
@@ -213,6 +227,7 @@ async function dessiner(zone) {
     const bouton = e.target.closest('button');
     if (!bouton || !zone.contains(bouton)) return;
     if (bouton.dataset.rangement) { etat.rangementId = Number(bouton.dataset.rangement); return redessiner(); }
+    if (bouton.dataset.vue) { ecrireVue(bouton.dataset.vue); return redessiner(); }
     if (bouton.dataset.couleur) { etat.couleur = bouton.dataset.couleur; return redessiner(); }
     if (bouton.dataset.cote) { localStorage.setItem(cleCote(rangement.id), bouton.dataset.cote); return redessiner(); }
     if (bouton.dataset.action === 'modele-masquer') { localStorage.setItem(cleChoixModele(rangement.id), '1'); return redessiner(); }

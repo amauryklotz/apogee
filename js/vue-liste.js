@@ -2,7 +2,7 @@
 import { listerSouhaits } from './db.js';
 import { caveAvecStatuts } from './statuts.js';
 import { vuePlan } from './vue-plan.js';
-import { esc, normaliser, pastille, pastilleStatut, adressePhoto, pluriel, appellationMillesime } from './util.js';
+import { esc, normaliser, pastille, pastilleStatut, adressePhoto, pluriel, appellationMillesime, formaterDegre } from './util.js';
 import { URGENCE } from './estimation.js';
 
 export const vueCave = (racine) => afficher(racine, 'cave');
@@ -123,7 +123,7 @@ async function afficher(racine, type, vue = 'liste') {
         <span class="carte-texte">
           <span class="carte-domaine">${esc(vin.domaine || vin.cuvee)}</span>
           ${vin.domaine && vin.cuvee ? `<span class="carte-cuvee">${esc(vin.cuvee)}</span>` : ''}
-          <span class="carte-meta">${esc(appellationMillesime(vin))}</span>
+          <span class="carte-meta">${esc([appellationMillesime(vin), formaterDegre(vin.degre)].filter(Boolean).join(' · '))}</span>
           ${statut ? pastilleStatut(statut.phase, statut.libelle) : ''}
         </span>
         ${estCave ? `<span class="badge-quantite" aria-label="${pluriel(ligne.quantite, 'bouteille', 'bouteilles')}">× ${ligne.quantite}</span>` : ''}

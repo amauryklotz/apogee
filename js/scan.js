@@ -1,6 +1,6 @@
 // Scan d'étiquette : réduction de la photo, appel à l'API Claude, lecture de la réponse.
 // La clé API est passée en paramètre et n'est jamais affichée ni journalisée.
-import { COULEURS } from './util.js';
+import { COULEURS, lireNombre } from './util.js';
 
 // Modèle utilisé pour lire les étiquettes : à changer ici si besoin.
 export const MODELE = 'claude-sonnet-5-5';
@@ -148,31 +148,52 @@ export async function testerCle(cle) {
   });
 }
 
-const CHAMPS_LUS = ['domaine', 'cuvee', 'appellation', 'region', 'pays', 'couleur', 'millesime', 'cepages', 'mentions', 'remarques'];
+const CHAMPS_LUS = ['domaine', 'cuvee', 'appellation', 'region', 'pays', 'couleur', 'millesime', 'cepages',
+  'degre', 'contenance', 'classement', 'elevage', 'certification', 'temperatureService', 'accords'];
 // Champs qu'on n'a jamais le droit de déduire : ils doivent être lus sur l'étiquette.
-const CHAMPS_NON_DEDUCTIBLES = ['domaine', 'cuvee', 'millesime'];
+const CHAMPS_NON_DEDUCTIBLES = ['domaine', 'cuvee', 'millesime', 'degre', 'contenance', 'classement', 'elevage', 'certification'];
+// Champs toujours déduits (jamais présentés comme lus).
+const CHAMPS_TOUJOURS_DEDUITS = ['temperatureService', 'accords'];
 
 const CONSIGNE = `Tu lis l'étiquette d'une bouteille de vin sur la photo.
-Réponds uniquement par un objet JSON, sans aucun autre texte, avec exactement ces clés :
+Réponds uniquement par un objet JSON, sans autre texte, avec exactement ces clés :
 ${CHAMPS_LUS.map((c) => `"${c}"`).join(', ')}.
-Chaque clé vaut un objet {"valeur": ..., "origine": ...} où "origine" est :
-- "etiquette" si la valeur est écrite sur l'étiquette ;
-- "deduit" si tu la déduis de tes connaissances (par exemple les cépages habituels de l'appellation ou du domaine, la région et le pays d'après l'appellation, la couleur d'après l'appellation ou la cuvée).
+Chaque clé vaut {"valeur": ..., "origine": ...}, "origine" valant "etiquette" (écrit sur l'étiquette) ou "deduit" (tiré de tes connaissances).
 Règles :
-- Ne déduis JAMAIS "millesime", "domaine" ni "cuvee" : ils doivent être lus sur l'étiquette, sinon {"valeur": null, "origine": "etiquette"}.
-- Tu peux déduire "cepages", "region", "pays", "couleur" et "appellation" quand c'est raisonnablement sûr. Si tu n'es pas raisonnablement sûr, mets null.
-- "couleur" : une seule de ces valeurs exactes : ${COULEURS.map((c) => `"${c}"`).join(', ')}.
-- "millesime" : l'année en nombre entier (par exemple 2016), ou null.
-- "mentions" : classement ou mentions particulières (« Grand Cru Classé », « 1er cru », « vendanges tardives », etc.).
-- "remarques" : tout élément utile non classé ailleurs (très court), ou null.
-- Ne recopie que ce qui est lisible ; ne rien inventer.`;
+- Ne déduis JAMAIS ces champs, lis-les sur l'étiquette (origine "etiquette"), sinon {"valeur": null, "origine": "etiquette"} : "domaine", "cuvee", "millesime" (entier, ex. 2016), "degre" (nombre en % vol., ex. 13.5), "contenance" (nombre en cl, ex. 75), "classement" (ex. « Grand Cru Classé en 1855 », « 1er Cru », « Cru Bourgeois », « Grand Cru »), "elevage" (ex. « 18 mois en fût de chêne »), "certification" (ex. « Bio », « Biodynamie », « HVE »). Le degré et la contenance figurent presque toujours sur l'étiquette.
+- Tu peux déduire (origine "deduit") "cepages", "region", "pays", "couleur" et "appellation" quand c'est raisonnablement sûr, sinon null. "couleur" : une seule valeur exacte parmi ${COULEURS.map((c) => `"${c}"`).join(', ')}.
+- Toujours déduits (origine "deduit") : "temperatureService" (ex. « 16–18 °C ») et "accords" (2 à 4 accords mets-vins, texte court séparé par des virgules).
+- Ne rien inventer.`;
+
+// Texte court : une chaîne, ou une liste jointe par des virgules. Renvoie null si vide.
+export function texteCourt(v) {
+  const t = Array.isArray(v) ? v.map((x) => String(x ?? '').trim()).filter(Boolean).join(', ') : (typeof v === 'string' ? v : '');
+  return t.trim() === '' ? null : t.trim();
+}
+
+// Degré plausible (% vol.) ou null.
+export function degrePlausible(v) {
+  const n = lireNombre(v);
+  return n !== null && n >= 0.5 && n <= 25 ? n : null;
+}
+
+// Contenance en cl, ou null. Accepte « 75 cl », « 0,75 l », « 750 ml ».
+export function contenancePlausible(v) {
+  let n = lireNombre(v);
+  if (n === null) return null;
+  if (typeof v === 'string') {
+    if (/\bml\b/i.test(v)) n /= 10;
+    else if (/\bl\b/i.test(v) && !/cl/i.test(v)) n *= 100;
+  }
+  return n >= 5 && n <= 1500 ? n : null;
+}
 
 // Met la réponse sous la forme { champ: { valeur, origine } }.
-// Ancien format (valeurs simples) : tout est considéré comme lu sur l'étiquette.
+// Ancien format (valeurs simples) : tout est considéré comme lu sur l'étiquette. L'ancienne clé « mentions » devient « classement ».
 export function normaliserChamps(obj) {
   const sortie = {};
   for (const nom of CHAMPS_LUS) {
-    let brut = obj[nom];
+    let brut = nom === 'classement' && obj.classement === undefined ? obj.mentions : obj[nom];
     let valeur = brut;
     let origine = 'etiquette';
     if (brut && typeof brut === 'object' && !Array.isArray(brut)) {
@@ -180,8 +201,12 @@ export function normaliserChamps(obj) {
       origine = brut.origine === 'deduit' ? 'deduit' : 'etiquette';
     }
     if (valeur === undefined || (typeof valeur === 'string' && valeur.trim() === '')) valeur = null;
-    // Garde-fou : une valeur « déduite » pour domaine, cuvée ou millésime est écartée.
+    // Garde-fou : une valeur « déduite » pour un champ qui doit être lu est écartée.
     if (origine === 'deduit' && CHAMPS_NON_DEDUCTIBLES.includes(nom)) valeur = null;
+    if (CHAMPS_TOUJOURS_DEDUITS.includes(nom)) origine = 'deduit';
+    if (nom === 'degre') valeur = degrePlausible(valeur);
+    if (nom === 'contenance') valeur = contenancePlausible(valeur);
+    if (['classement', 'elevage', 'certification', 'temperatureService', 'accords'].includes(nom)) valeur = texteCourt(valeur);
     sortie[nom] = { valeur, origine };
   }
   return sortie;
@@ -219,26 +244,30 @@ export async function lireEtiquette(cle, base64) {
 
 // Complète les champs manquants à partir de ceux déjà remplis (appel texte seul, sans image).
 // connus : objet { domaine, cuvee, appellation, region, pays, couleur, millesime, cepages } (valeurs non vides).
-// Renvoie { appellation, region, pays, couleur, cepages } sous forme { valeur, origine: 'deduit' }.
+// Renvoie { appellation, region, pays, couleur, cepages, temperatureService, accords, degre } sous forme { valeur, origine: 'deduit' }.
+// Le degré est une valeur typique de l'appellation, pas la valeur lue. Classement, élevage et certification ne sont jamais déduits.
 export async function completerChamps(cle, connus) {
   const reponse = await appeler(cle, {
-    model: MODELE, max_tokens: 400,
+    model: MODELE, max_tokens: 500,
     messages: [{
       role: 'user',
       content: `Voici ce que je sais d'un vin (JSON) : ${JSON.stringify(connus)}
 Déduis de tes connaissances les informations manquantes, seulement si c'est raisonnablement sûr :
-"appellation", "region", "pays", "couleur" (une seule valeur parmi ${COULEURS.map((c) => `"${c}"`).join(', ')}) et "cepages" (assemblage habituel de l'appellation ou du domaine).
+"appellation", "region", "pays", "couleur" (une seule valeur parmi ${COULEURS.map((c) => `"${c}"`).join(', ')}), "cepages" (assemblage habituel de l'appellation ou du domaine),
+"temperatureService" (ex. « 16–18 °C »), "accords" (2 à 4 accords mets-vins, texte court séparé par des virgules) et "degre" (degré d'alcool typique en % vol., nombre).
 Ne touche jamais au domaine, à la cuvée ni au millésime.
-Réponds uniquement par un objet JSON avec ces cinq clés ; mets null pour ce dont tu n'es pas raisonnablement sûr.`
+Réponds uniquement par un objet JSON avec ces huit clés ; mets null pour ce dont tu n'es pas raisonnablement sûr.`
     }]
   });
   const obj = extraireJson(premierTexte(reponse));
   if (!obj) throw new ErreurScan('illisible');
   const sortie = {};
-  for (const nom of ['appellation', 'region', 'pays', 'couleur', 'cepages']) {
+  for (const nom of ['appellation', 'region', 'pays', 'couleur', 'cepages', 'temperatureService', 'accords', 'degre']) {
     let v = obj[nom];
-    if (v && typeof v === 'object') v = v.valeur;
-    sortie[nom] = typeof v === 'string' && v.trim() ? { valeur: v.trim(), origine: 'deduit' } : { valeur: null, origine: 'deduit' };
+    if (v && typeof v === 'object' && !Array.isArray(v)) v = v.valeur;
+    if (nom === 'degre') v = degrePlausible(v);
+    else v = texteCourt(v);
+    sortie[nom] = { valeur: v ?? null, origine: 'deduit' };
   }
   return sortie;
 }
