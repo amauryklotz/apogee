@@ -1,0 +1,81 @@
+// Service worker d'Apogée : fait fonctionner l'app hors-ligne.
+// Pour publier une nouvelle version : changer le numéro ci-dessous (apogee-v2, v3...)
+// et republier. Les anciens caches sont supprimés à l'activation.
+const CACHE = 'apogee-v1';
+
+// Tous les fichiers de l'app (chemins relatifs à ce fichier, donc valables sous /apogee/).
+const FICHIERS = [
+  './',
+  './index.html',
+  './manifest.webmanifest',
+  './css/app.css',
+  './css/fonts.css',
+  './js/main.js',
+  './js/db.js',
+  './js/ui.js',
+  './js/util.js',
+  './js/version.js',
+  './js/vue-liste.js',
+  './js/vue-formulaire.js',
+  './js/vue-fiche.js',
+  './js/vue-reglages.js',
+  './vendor/dexie.mjs',
+  './icons/apple-touch-icon.png',
+  './icons/icon-192.png',
+  './icons/icon-512.png',
+  './icons/icon-maskable-512.png',
+  './icons/apogee-logo.svg',
+  './icons/apogee-logo-fond-sombre.svg',
+  './fonts/inter-latin-400-normal.woff2',
+  './fonts/inter-latin-500-normal.woff2',
+  './fonts/inter-latin-600-normal.woff2',
+  './fonts/inter-latin-ext-400-normal.woff2',
+  './fonts/inter-latin-ext-500-normal.woff2',
+  './fonts/inter-latin-ext-600-normal.woff2',
+  './fonts/cormorant-garamond-latin-500-normal.woff2',
+  './fonts/cormorant-garamond-latin-600-normal.woff2',
+  './fonts/cormorant-garamond-latin-500-italic.woff2',
+  './fonts/cormorant-garamond-latin-ext-500-normal.woff2',
+  './fonts/cormorant-garamond-latin-ext-600-normal.woff2',
+  './fonts/cormorant-garamond-latin-ext-500-italic.woff2'
+];
+
+// Installation : on met tous les fichiers en cache.
+// On n'active PAS tout de suite la nouvelle version : l'app propose « Recharger ».
+self.addEventListener('install', (event) => {
+  event.waitUntil(
+    caches.open(CACHE).then((cache) =>
+      cache.addAll(FICHIERS.map((f) => new Request(f, { cache: 'reload' })))
+    )
+  );
+});
+
+// Activation : suppression des anciens caches.
+self.addEventListener('activate', (event) => {
+  event.waitUntil(
+    caches.keys()
+      .then((noms) => Promise.all(noms.filter((n) => n !== CACHE).map((n) => caches.delete(n))))
+      .then(() => self.clients.claim())
+  );
+});
+
+// Le bouton « Recharger » du bandeau demande l'activation de la nouvelle version.
+self.addEventListener('message', (event) => {
+  if (event.data === 'ACTIVER') self.skipWaiting();
+});
+
+// Cache d'abord, réseau en secours.
+self.addEventListener('fetch', (event) => {
+  const requete = event.request;
+  if (requete.method !== 'GET') return;
+  if (new URL(requete.url).origin !== self.location.origin) return;
+
+  event.respondWith(
+    caches.match(requete, { ignoreSearch: true }).then((reponse) => {
+      if (reponse) return reponse;
+      return fetch(requete).catch(() =>
+        requete.mode === 'navigate' ? caches.match('./index.html') : Response.error()
+      );
+    })
+  );
+});

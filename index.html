@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Apogée</title>
+
+  <!-- Réglages pour l'installation sur l'écran d'accueil de l'iPhone -->
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Apogée">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="theme-color" content="#6B1A2B">
+  <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png">
+  <link rel="icon" type="image/png" href="./icons/icon-192.png">
+  <link rel="manifest" href="./manifest.webmanifest">
+
+  <link rel="stylesheet" href="./css/fonts.css">
+  <link rel="stylesheet" href="./css/app.css">
+</head>
+<body>
+  <!-- Bandeau affiché quand une nouvelle version de l'app est prête -->
+  <div id="bandeau-maj" class="bandeau-maj" role="status" hidden>
+    <span>Nouvelle version disponible —</span>
+    <button type="button" id="bouton-maj">Recharger</button>
+  </div>
+
+  <!-- Le contenu de chaque écran est injecté ici par js/main.js -->
+  <main id="vue" tabindex="-1"></main>
+
+  <p id="toast" class="toast" role="status" aria-live="polite"></p>
+
+  <!-- Barre d'onglets du bas -->
+  <nav class="onglets" aria-label="Navigation principale">
+    <a href="#/cave" data-onglet="cave">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 2.5h4V6c0 1.6 2.5 2.6 2.5 5.5V20a1.8 1.8 0 0 1-1.8 1.8H9.3A1.8 1.8 0 0 1 7.5 20v-8.5C7.5 8.6 10 7.6 10 6z"/><path d="M7.5 14.5h9"/></svg>
+      <span>Cave</span>
+    </a>
+    <a href="#/souhaits" data-onglet="souhaits">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.5s-7.5-4.7-7.5-10.2A4.3 4.3 0 0 1 12 7.6a4.3 4.3 0 0 1 7.5 2.7c0 5.5-7.5 10.2-7.5 10.2z"/></svg>
+      <span>Souhaits</span>
+    </a>
+    <a href="#/ajouter" data-onglet="ajouter" class="onglet-ajout" aria-label="Ajouter un vin">
+      <span class="rond"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></span>
+    </a>
+    <a href="#/reglages" data-onglet="reglages">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg>
+      <span>Réglages</span>
+      <i class="point-rappel" hidden></i>
+    </a>
+  </nav>
+
+  <script type="module" src="./js/main.js"></script>
+</body>
+</html>

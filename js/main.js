@@ -1,0 +1,96 @@
+// Point d'entrée : navigation par hash, service worker, stockage persistant.
+import { vueCave, vueSouhaits } from './vue-liste.js';
+import { vueFormulaire } from './vue-formulaire.js';
+import { vueFiche } from './vue-fiche.js';
+import { vueReglages, exportEnRetard } from './vue-reglages.js';
+import { db } from './db.js';
+
+const racine = document.getElementById('vue');
+
+/* ---------- Routage ---------- */
+// Chaque route : un motif, l'onglet à mettre en avant, et la fonction qui dessine l'écran.
+const ROUTES = [
+  { motif: /^\/cave$/, onglet: 'cave', vue: () => vueCave(racine) },
+  { motif: /^\/souhaits$/, onglet: 'souhaits', vue: () => vueSouhaits(racine) },
+  { motif: /^\/ajouter$/, onglet: 'ajouter', vue: () => vueFormulaire(racine) },
+  { motif: /^\/vin\/(\d+)$/, onglet: 'cave', vue: (m) => vueFiche(racine, Number(m[1])) },
+  { motif: /^\/modifier\/(\d+)$/, onglet: 'cave', vue: (m) => vueFormulaire(racine, Number(m[1])) },
+  { motif: /^\/reglages$/, onglet: 'reglages', vue: () => vueReglages(racine) }
+];
+
+async function naviguer() {
+  const chemin = location.hash.slice(1);
+  if (!chemin || chemin === '/') { location.replace('#/cave'); return; }
+
+  const route = ROUTES.map((r) => ({ r, m: chemin.match(r.motif) })).find((x) => x.m);
+  if (!route) { location.replace('#/cave'); return; }
+
+  // Onglet actif
+  document.querySelectorAll('.onglets a').forEach((a) => {
+    if (a.dataset.onglet === route.r.onglet) a.setAttribute('aria-current', 'page');
+    else a.removeAttribute('aria-current');
+  });
+
+  try {
+    await route.r.vue(route.m);
+  } catch (erreur) {
+    console.error(erreur);
+    racine.innerHTML = '<section class="page"><div class="etat-vide"><h2>Oups</h2><p>Une erreur est survenue en affichant cet écran.</p><a class="bouton bouton-principal" href="#/cave">Retour à la cave</a></div></section>';
+  }
+  window.scrollTo(0, 0);
+  majPointRappel();
+}
+window.addEventListener('hashchange', naviguer);
+
+// Petit point sur l'onglet Réglages quand un export est conseillé (et qu'il y a des données).
+async function majPointRappel() {
+  const point = document.querySelector('.point-rappel');
+  point.hidden = !(exportEnRetard() && (await db.vins.count()) > 0);
+}
+document.addEventListener('apogee:export', majPointRappel);
+
+/* ---------- Stockage persistant ---------- */
+// Au premier lancement, on demande au navigateur de ne pas effacer nos données.
+async function demanderPersistance() {
+  if (!navigator.storage || !navigator.storage.persist) return;
+  if (localStorage.getItem('apogee.persistTente')) return;
+  try {
+    const accorde = await navigator.storage.persist();
+    localStorage.setItem('apogee.persistTente', accorde ? 'oui' : 'non');
+  } catch (erreur) {
+    console.warn('persist() a échoué', erreur);
+  }
+}
+
+/* ---------- Service worker et bandeau de mise à jour ---------- */
+function afficherBandeau(workerEnAttente) {
+  const bandeau = document.getElementById('bandeau-maj');
+  bandeau.hidden = false;
+  document.getElementById('bouton-maj').addEventListener('click', () => {
+    // Quand la nouvelle version prend la main, on recharge la page.
+    navigator.serviceWorker.addEventListener('controllerchange', () => location.reload());
+    workerEnAttente.postMessage('ACTIVER');
+  });
+}
+
+async function enregistrerServiceWorker() {
+  if (!('serviceWorker' in navigator)) return;
+  try {
+    const inscription = await navigator.serviceWorker.register('./sw.js');
+    // Une version déjà installée et en attente (page rouverte plus tard)
+    if (inscription.waiting && navigator.serviceWorker.controller) afficherBandeau(inscription.waiting);
+    inscription.addEventListener('updatefound', () => {
+      const nouveau = inscription.installing;
+      nouveau.addEventListener('statechange', () => {
+        // « installed » avec un ancien worker actif = vraie mise à jour (pas la première installation)
+        if (nouveau.state === 'installed' && navigator.serviceWorker.controller) afficherBandeau(nouveau);
+      });
+    });
+  } catch (erreur) {
+    console.warn('Service worker non enregistré', erreur);
+  }
+}
+
+naviguer();
+demanderPersistance();
+enregistrerServiceWorker();
