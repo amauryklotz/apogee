@@ -23,62 +23,59 @@ export function webglDisponible() {
   } catch (e) { return false; }
 }
 
-/* ---------- Géométrie du caisson (unités : 1 = pas entre deux bouteilles, environ 7,5 cm) ---------- */
-const R = 0.46;            // rayon d'une bouteille
-const LONG = 3.5;          // longueur d'une bouteille
-const PROFONDEUR = 4.2;    // profondeur intérieure du caisson
-const EPAISSEUR_CLAYETTE = 0.16;
-const JEU = 0.5;           // espace libre au-dessus d'une zone de bouteilles
-const MUR = 0.45;          // épaisseur des parois
+/* ---------- Géométrie du caisson (en centimètres, proportions d'une Liebherr WK 201-21) ---------- */
+const LARGEUR_UTILE = 60;     // largeur intérieure visée
+const LONG = 30;              // longueur d'une bordelaise
+const R_MAX = 3.75;           // rayon d'une bordelaise (7,5 cm de diamètre)
+const PROFONDEUR = 32;        // profondeur intérieure : à peu près la longueur d'une bouteille
+const EPAISSEUR_CLAYETTE = 1.6;
+const JEU = 1.5;              // espace libre entre le dessus d'une zone de bouteilles et la clayette du dessus
+const MUR = 3.5;              // épaisseur des parois
 const H_COUCHE = Math.sqrt(3) / 2;
 
-// Calcule la place de chaque case (x, y, z, orientation) et les clayettes. Fonction pure, sans Three.js.
+// Calcule la place de chaque case et les clayettes. Fonction pure, sans Three.js.
+// Place p : couche = floor(p / parCouche), i = p % parCouche ; i pair = cul vers l'avant (+z), i impair = col vers l'avant.
+// Empilement en nid d'abeille : couche k à y = rayon + k x pas x sqrt(3)/2, couches impaires décalées d'un demi-pas en x.
 export function calculerDisposition(rangement, colonnesDe) {
   const tb = estTeteBeche(rangement);
-  const decalage = tb && rangement.etageres.some((e) => (e.couches || 1) > 1);
-  const nb = rangement.etageres.length;
-  // De bas en haut : la base d'abord, puis les clayettes de la dernière à la première.
-  const ordre = [];
+  const info = rangement.etageres.map((e) => {
+    if (tb) { const par = e.parCouche || e.places; return { tb: true, par, couches: e.couches || 1 }; }
+    const cols = colonnesDe(e.places); return { tb: false, par: cols, cols, couches: Math.ceil(e.places / cols) };
+  });
+  const maxPar = Math.max(1, ...info.map((f) => f.par));
+  const decalage = info.some((f) => f.couches > 1);
+  const pas = Math.min(LARGEUR_UTILE / (maxPar + 0.5), 7.6);
+  const rayon = Math.min(R_MAX, pas * 0.4925);
+  const largeur = (maxPar + 0.5) * pas;
+  info.forEach((f) => { f.hauteur = (f.couches - 1) * pas * H_COUCHE + 2 * rayon; });
+
+  // De bas en haut : la base d'abord (sur le plancher), puis les clayettes de la dernière à la première.
+  const nb = rangement.etageres.length; const ordre = [];
   rangement.etageres.forEach((e, i) => { if (e.base) ordre.push(i); });
   for (let i = nb - 1; i >= 0; i--) if (!rangement.etageres[i].base) ordre.push(i);
 
-  // Largeur intérieure : la plus large des étagères.
-  let largeur = 4;
-  const info = rangement.etageres.map((e) => {
-    if (tb) {
-      const par = e.parCouche || e.places; const couches = e.couches || 1;
-      largeur = Math.max(largeur, par + (decalage ? 1 : 0.4) + 0.5);
-      return { tb: true, par, couches, hauteur: (couches - 1) * H_COUCHE + 2 * R };
-    }
-    const cols = colonnesDe(e.places); const rangs = Math.ceil(e.places / cols);
-    largeur = Math.max(largeur, cols + 0.9);
-    return { tb: false, cols, rangs, hauteur: (rangs - 1) + 2 * R };
-  });
-
-  const cases = []; const clayettes = [];
+  const cases = []; const clayettes = []; const zones = [];
   let y0 = 0;
   ordre.forEach((idx, k) => {
     const e = rangement.etageres[idx]; const f = info[idx];
+    const zone = { e: idx, bas: y0, haut: y0 + f.hauteur + JEU }; zones.push(zone);
     for (let p = 0; p < e.places; p++) {
-      let x; let y; let cul = true; let zc = 0.2;
+      let couche; let i; let cul = true; let x;
       if (f.tb) {
-        const c = Math.floor(p / f.par); const i = p % f.par;
-        const dec = c % 2 === 1 ? 0.25 : (decalage ? -0.25 : 0);
-        x = (i - (f.par - 1) / 2) + dec;
-        y = y0 + R + c * H_COUCHE;
-        cul = i % 2 === 0;
-        zc = cul ? 0.25 : -0.25;
-      } else {
-        const rang = Math.floor(p / f.cols); const dansRang = Math.min(f.cols, e.places - rang * f.cols);
-        x = (p % f.cols) - (dansRang - 1) / 2;
-        y = y0 + R + (f.rangs - 1 - rang);
+        couche = Math.floor(p / f.par); i = p % f.par; cul = i % 2 === 0;
+        x = (i - (f.par - 1) / 2) * pas;
+      } else { // grille : rangée 0 en haut (comme la vue de face), toutes les bouteilles cul vers l'avant
+        const rang = Math.floor(p / f.cols); i = p % f.cols; couche = f.couches - 1 - rang;
+        const dansRang = Math.min(f.cols, e.places - rang * f.cols);
+        x = (i - (dansRang - 1) / 2) * pas;
       }
-      cases.push({ e: idx, p, x, y, z: zc, cul });
+      if (decalage) x += (couche % 2 === 1 ? 0.25 : -0.25) * pas;
+      cases.push({ e: idx, p, couche, i, x, y: y0 + rayon + couche * pas * H_COUCHE, z: 0, cul, zone });
     }
     y0 += f.hauteur + JEU;
-    if (k < ordre.length - 1) { clayettes.push({ y: y0, base: false }); y0 += EPAISSEUR_CLAYETTE; }
+    if (k < ordre.length - 1) { clayettes.push({ y: y0 }); y0 += EPAISSEUR_CLAYETTE; }
   });
-  return { cases, clayettes, largeur, hauteur: y0, profondeur: PROFONDEUR };
+  return { cases, clayettes, zones, largeur, hauteur: y0, profondeur: PROFONDEUR, pas, rayon };
 }
 
 /* ---------- État de la vue montée ---------- */
@@ -152,14 +149,14 @@ export async function monterPlan3d(conteneur, { rangement, positions, parVin, co
 
   /* ----- Scène ----- */
   const scene = new THREE.Scene();
-  const camera = new THREE.PerspectiveCamera(30, 1, 0.5, 400);
+  const camera = new THREE.PerspectiveCamera(15, 1, 20, 6000);
   const aliberer = []; // tout ce qu'il faudra libérer
   const suivre = (x) => { aliberer.push(x); return x; };
 
   scene.add(new THREE.HemisphereLight(0xfff4e6, 0x3a2a2e, 0.55));
-  const soleil = new THREE.DirectionalLight(0xffffff, 0.8); soleil.position.set(-8, h + 10, 30); scene.add(soleil);
-  const interieur = new THREE.PointLight(0xffe2b0, 38, 0, 1.6); interieur.position.set(0, h * 0.55, d * 0.5); scene.add(interieur);
-  const haut = new THREE.PointLight(0xffe2b0, 22, 0, 1.6); haut.position.set(0, h - 0.5, d * 0.35); scene.add(haut);
+  const soleil = new THREE.DirectionalLight(0xffffff, 0.8); soleil.position.set(-80, h + 100, 300); scene.add(soleil);
+  const interieur = new THREE.PointLight(0xffe2b0, 1500, 0, 1.6); interieur.position.set(0, h * 0.55, d * 0.5); scene.add(interieur);
+  const haut = new THREE.PointLight(0xffe2b0, 870, 0, 1.6); haut.position.set(0, h - 5, d * 0.35); scene.add(haut);
 
   const matiere = (couleurHex, opts = {}) => suivre(new THREE.MeshStandardMaterial({ color: couleurHex, roughness: 0.7, metalness: 0.05, ...opts }));
   const boite = (w, hh, p, mat, x, y, z) => {
@@ -171,15 +168,16 @@ export async function monterPlan3d(conteneur, { rangement, positions, parVin, co
   const fond = matiere(0x6f6062, { roughness: 0.95 });
   const parois = matiere(0x574a4d, { roughness: 0.95 });
   const zFond = -d / 2;
-  boite(l + 2 * MUR, 0.7, d + 0.5, anthracite, 0, -0.35, 0.25);               // plancher
-  boite(l + 2 * MUR, MUR, d + 0.5, anthracite, 0, h + MUR / 2, 0.25);         // plafond
-  const hMur = h + 0.7 + MUR; const yMur = (h + MUR - 0.7) / 2;
-  boite(MUR, hMur, d + 0.5, anthracite, -(l + MUR) / 2, yMur, 0.25);          // paroi gauche
-  boite(MUR, hMur, d + 0.5, anthracite, (l + MUR) / 2, yMur, 0.25);           // paroi droite
-  boite(l, h, 0.15, fond, 0, h / 2, zFond - 0.075);                           // fond
-  boite(0.04, h, d, parois, -l / 2 + 0.02, h / 2, 0);                          // doublure gauche
-  boite(0.04, h, d, parois, l / 2 - 0.02, h / 2, 0);                           // doublure droite
-  boite(l + 2 * MUR, 0.35, 0.5, matiere(0x1c1719), 0, -0.9, 0.3);             // pied
+  const lp = d + 4; const zp = 2;                                              // les parois dépassent un peu devant
+  boite(l + 2 * MUR, 5, lp, anthracite, 0, -2.5, zp);                          // plancher
+  boite(l + 2 * MUR, MUR, lp, anthracite, 0, h + MUR / 2, zp);                 // plafond
+  const hMur = h + 5 + MUR; const yMur = (h + MUR - 5) / 2;
+  boite(MUR, hMur, lp, anthracite, -(l + MUR) / 2, yMur, zp);                  // paroi gauche
+  boite(MUR, hMur, lp, anthracite, (l + MUR) / 2, yMur, zp);                   // paroi droite
+  boite(l, h, 1, fond, 0, h / 2, zFond - 0.5);                                 // fond
+  boite(0.3, h, d, parois, -l / 2 + 0.15, h / 2, 0);                           // doublure gauche
+  boite(0.3, h, d, parois, l / 2 - 0.15, h / 2, 0);                            // doublure droite
+  boite(l + 2 * MUR, 4, 6, matiere(0x1c1719), 0, -7, d / 2 - 4);               // pied
 
   // Clayettes en bois clair (légères rainures par une petite texture).
   const toile = document.createElement('canvas'); toile.width = 128; toile.height = 128;
@@ -187,29 +185,34 @@ export async function monterPlan3d(conteneur, { rangement, positions, parVin, co
   g2.fillStyle = '#dcbf92'; g2.fillRect(0, 0, 128, 128);
   for (let i = 0; i < 128; i += 8) { g2.fillStyle = i % 16 === 0 ? 'rgba(140,106,47,0.22)' : 'rgba(255,240,210,0.18)'; g2.fillRect(i, 0, 3, 128); }
   const textureBois = suivre(new THREE.CanvasTexture(toile));
-  textureBois.colorSpace = THREE.SRGBColorSpace; textureBois.wrapS = textureBois.wrapT = THREE.RepeatWrapping; textureBois.repeat.set(Math.max(1, Math.round(l / 2)), 1);
+  textureBois.colorSpace = THREE.SRGBColorSpace; textureBois.wrapS = textureBois.wrapT = THREE.RepeatWrapping; textureBois.repeat.set(Math.max(1, Math.round(l / 12)), 1);
   const bois = matiere(0xffffff, { map: textureBois, roughness: 0.6 });
   const tranche = matiere(0xe8cfa6, { roughness: 0.6 });
   dispo.clayettes.forEach((c) => {
-    const m = boite(l - 0.1, EPAISSEUR_CLAYETTE, d - 0.1, bois, 0, c.y + EPAISSEUR_CLAYETTE / 2, 0.02);
+    const m = boite(l - 0.4, EPAISSEUR_CLAYETTE, d - 0.4, bois, 0, c.y + EPAISSEUR_CLAYETTE / 2, 0);
     // tranche avant plus claire
-    boite(l - 0.1, EPAISSEUR_CLAYETTE, 0.04, tranche, 0, m.position.y, d / 2 - 0.1);
+    boite(l - 0.4, EPAISSEUR_CLAYETTE, 0.3, tranche, 0, m.position.y, d / 2 - 0.35);
   });
 
   /* ----- Bouteille bordelaise simplifiée : corps, épaule, goulot ----- */
-  const profil = [[0, 0], [0.3, 0], [0.42, 0.05], [R, 0.2], [R, 1.95], [0.44, 2.1], [0.34, 2.28], [0.22, 2.48], [0.17, 2.66], [0.165, 3.1], [0.2, 3.16], [0.2, LONG], [0, LONG]]
-    .map(([r, y]) => new THREE.Vector2(r, y));
-  const geoBouteille = suivre(new THREE.LatheGeometry(profil, 18));
-  geoBouteille.translate(0, -LONG / 2, 0);
-  geoBouteille.rotateX(-Math.PI / 2); // le cul vers +z (l'avant), le goulot vers l'arrière
-  { // capsule plus sombre sur le goulot
+  // Profil (rayon, hauteur) en cm : piqûre au cul, corps, épaule haute, goulot, bague. Le rayon est ramené à celui du pas du caisson.
+  const k = dispo.rayon / R_MAX;
+  const profil = [[0, 1.4], [1.2, 1.15], [2.0, 0.45], [2.6, 0], [3.3, 0.05], [3.65, 0.5], [3.75, 1.6], [3.75, 16.8], [3.55, 18], [3.0, 19.6], [2.1, 21.4], [1.5, 23], [1.3, 24.2], [1.3, 25.6], [1.5, 26], [1.5, LONG], [0, LONG]]
+    .map(([r, y]) => new THREE.Vector2(r * k, y));
+  const geoBouteille = suivre(new THREE.LatheGeometry(profil, 20));
+  { // couleurs de sommets (multipliées par la couleur du vin) : piqûre du cul plus sombre, capsule dorée sombre
     const pos = geoBouteille.attributes.position; const col = new Float32Array(pos.count * 3);
     for (let i = 0; i < pos.count; i++) {
-      const goulot = pos.getZ(i) < -LONG / 2 + 0.45; // z = -LONG/2 est le goulot
-      col[i * 3] = goulot ? 0.32 : 1; col[i * 3 + 1] = goulot ? 0.26 : 1; col[i * 3 + 2] = goulot ? 0.24 : 1;
+      const y = pos.getY(i); const rad = Math.hypot(pos.getX(i), pos.getZ(i)) / k;
+      let c = [1, 1, 1];
+      if (y < 1.5 && rad < 2.3) c = [0.42, 0.4, 0.4];       // piqûre
+      else if (y > 25.7) c = [0.66, 0.52, 0.26];            // capsule
+      col[i * 3] = c[0]; col[i * 3 + 1] = c[1]; col[i * 3 + 2] = c[2];
     }
     geoBouteille.setAttribute('color', new THREE.BufferAttribute(col, 3));
   }
+  geoBouteille.translate(0, -LONG / 2, 0);
+  geoBouteille.rotateX(-Math.PI / 2); // axe exactement le long de z : cul vers +z (l'avant), goulot vers -z
 
   const aff = new THREE.Object3D();
   const poser = (mesh, i, c, echelle) => {
@@ -240,7 +243,7 @@ export async function monterPlan3d(conteneur, { rangement, positions, parVin, co
   if (vides.length) {
     const matFantome = suivre(new THREE.MeshBasicMaterial({ color: 0xfbf8f3, transparent: true, opacity: 0.085, depthWrite: false, vertexColors: false }));
     meshVides = new THREE.InstancedMesh(geoBouteille, matFantome, vides.length);
-    vides.forEach((c, i) => poser(meshVides, i, c, [0.92, 0.92, 0.92]));
+    vides.forEach((c, i) => poser(meshVides, i, c, [1, 1, 1]));
     meshVides.instanceMatrix.needsUpdate = true; meshVides.frustumCulled = false; meshVides.renderOrder = 2;
     scene.add(meshVides);
   }
@@ -252,17 +255,17 @@ export async function monterPlan3d(conteneur, { rangement, positions, parVin, co
   };
 
   /* ----- Caméra et contrôles ----- */
-  const centre = new THREE.Vector3(0, h / 2, 0.2);
+  const centre = new THREE.Vector3(0, h / 2, 0);
   const tan = Math.tan((camera.fov * Math.PI) / 360);
   let tailleScene = { w: 390, h: 520 };
   const distanceAjustee = () => {
     const aspect = tailleScene.w / tailleScene.h;
-    const dV = (h / 2 + 1.2) / tan; const dH = ((l / 2 + MUR + 0.8) / tan) / aspect;
+    const dV = (h / 2 + 10) / tan; const dH = ((l / 2 + MUR + 6) / tan) / aspect;
     return Math.max(dV, dH) * 1.04 + d / 2;
   };
-  const placerCameraInitiale = () => {
+  // Trois-quarts face : azimut 22° vers la droite, élévation 13°.
+  const placerCameraInitiale = (theta = 0.384, phi = Math.PI / 2 - 0.227) => {
     const dist = distanceAjustee();
-    const theta = 0.32; const phi = 1.43; // un peu à droite et très légèrement au-dessus de l'axe
     camera.position.set(
       centre.x + dist * Math.sin(phi) * Math.sin(theta), centre.y + dist * Math.cos(phi), centre.z + dist * Math.sin(phi) * Math.cos(theta)
     );
@@ -276,7 +279,7 @@ export async function monterPlan3d(conteneur, { rangement, positions, parVin, co
   controls.touches = { ONE: THREE.TOUCH.ROTATE, TWO: THREE.TOUCH.DOLLY_PAN };
   controls.minPolarAngle = 0.55; controls.maxPolarAngle = 1.95;
   controls.minAzimuthAngle = -1.15; controls.maxAzimuthAngle = 1.15;
-  controls.minDistance = 8; controls.maxDistance = 120;
+  controls.minDistance = 100; controls.maxDistance = 3000;
 
   let rendus = 0; let attente = false;
   const dessiner = () => { attente = false; if (!courant) return; renderer.render(scene, camera); rendus++; };
@@ -417,8 +420,18 @@ export async function monterPlan3d(conteneur, { rangement, positions, parVin, co
     },
     cadrerEtagere: (e) => { // pour les tests : zoom sur une étagère
       const cs = dispo.cases.filter((c) => c.e === e); if (!cs.length) return;
-      const ys = cs.map((c) => c.y); const cible = new THREE.Vector3(0, (Math.min(...ys) + Math.max(...ys)) / 2 - 0.6, 0.2);
-      controls.target.copy(cible); camera.position.set(cible.x + 4, cible.y + 2.2, cible.z + 17); controls.update(); demander();
+      const ys = cs.map((c) => c.y); const cible = new THREE.Vector3(0, (Math.min(...ys) + Math.max(...ys)) / 2 - 3, 0);
+      controls.target.copy(cible); camera.position.set(cible.x + 150, cible.y + 85, cible.z + 400); controls.update(); demander();
+    },
+    vue: (theta, phi) => { placerCameraInitiale(theta, phi); demander(); }, // pour les tests : caméra à un angle donné
+    geometrie: () => { // pour les tests : position, axe et repères de chaque instance (occupées puis vides)
+      const m = new THREE.Matrix4();
+      const lire = (mesh, i, kind, c) => { mesh.getMatrixAt(i, m); const e = m.elements;
+        return { kind, e: c.e, p: c.p, couche: c.couche, i: c.i, bas: c.zone.bas, haut: c.zone.haut, pos: [e[12], e[13], e[14]], axe: [e[8], e[9], e[10]] }; };
+      return {
+        pas: dispo.pas, rayon: dispo.rayon, largeur: l, hauteur: h, profondeur: d, longueur: LONG, clayettes: dispo.clayettes.map((c) => c.y), epaisseurClayette: EPAISSEUR_CLAYETTE,
+        places: [...occupees.map((c, k) => lire(meshOccupees, k, 'occupee', c)), ...vides.map((c, k) => lire(meshVides, k, 'vide', c))]
+      };
     },
     pivoter: (dx, dy) => { // pour les tests : fait tourner la caméra comme un glissement
       const s = new THREE.Spherical().setFromVector3(camera.position.clone().sub(controls.target));
