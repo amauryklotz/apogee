@@ -20,6 +20,17 @@ db.version(2).stores({
   positions: '++id, rangementId, vinId, [rangementId+etagere+place]'
 });
 
+// Version 3 : rien à indexer en plus. La mise à jour retire le nom automatique « Bas / zone de stockage »
+// que la 1.2.0 donnait à une étagère : toutes les étagères sont numérotées « Étagère N » (sauf nom saisi).
+const NOM_AUTO = 'Bas / zone de stockage';
+export function nettoyerRangement(rangement) {
+  if (rangement && Array.isArray(rangement.etageres)) {
+    rangement.etageres.forEach((e) => { if (e.nom === NOM_AUTO) e.nom = ''; });
+  }
+  return rangement;
+}
+db.version(3).stores({}).upgrade((tx) => tx.table('rangements').toCollection().modify((r) => { nettoyerRangement(r); }));
+
 const TABLES = ['vins', 'cave', 'souhaits', 'fenetres', 'consommations', 'rangements', 'positions'];
 const maintenant = () => new Date().toISOString();
 
@@ -226,6 +237,7 @@ export async function importerSauvegarde(obj) {
     for (const nom of TABLES) {
       await db[nom].clear();
       let lignes = obj.data[nom] || [];
+      if (nom === 'rangements') lignes = lignes.map((r) => nettoyerRangement({ ...r, etageres: (r.etageres || []).map((e) => ({ ...e })) }));
       if (nom === 'vins') {
         // Les data URL redeviennent des Blob.
         lignes = lignes.map(({ photoDataUrl, ...vin }) => (

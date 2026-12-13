@@ -3,7 +3,7 @@ import { boireBouteille } from './db.js';
 import { caveAvecStatuts } from './statuts.js';
 import {
   listerRangements, listerPositions, bouteillesNonPlacees, placerBouteille, deplacerBouteille,
-  retirerPosition, nomEtagere, totalPlaces
+  retirerPosition, nomEtagere, totalPlaces, facadeDe
 } from './rangements.js';
 import { esc, html, normaliser, pastilleStatut, PASTILLES, COULEURS_STATUT, pluriel } from './util.js';
 import { feuille, toast } from './ui.js';
@@ -17,8 +17,6 @@ export function ouvrirPlan(demande) {
   ouverture = demande;
   location.hash = '#/cave/plan';
 }
-
-const TAILLE_PLACE = 44; // largeur d'une place (cible tactile), en pixels
 
 const nomVin = (vin) => vin.domaine || vin.cuvee || '';
 
@@ -56,13 +54,14 @@ async function dessiner(zone) {
   const nonPlacees = await bouteillesNonPlacees(elements, positions);
   const nbNonPlacees = nonPlacees.reduce((s, x) => s + x.nonPlacees, 0);
   const places = totalPlaces(rangement);
-  // Nombre de places par rangée : le maximum qui tient dans la largeur (cibles de 44 px), puis équilibré
-  // pour éviter une rangée orpheline (8 places → 2 × 4). Même valeur pour tout le rangement.
+  // Largeur fixe : « facade » bouteilles de front sur toutes les étagères. Les cercles sont dimensionnés pour
+  // remplir la largeur (36 à 56 px) ; en dessous de 36 px, le plan défile horizontalement.
+  const colonnes = facadeDe(rangement);
   const largeurUtile = zone.clientWidth - 18; // marges intérieures et bordure d'une étagère
-  const maxColonnes = Math.max(1, Math.floor((largeurUtile > 0 ? largeurUtile : 322) / TAILLE_PLACE));
-  const plusGrande = Math.max(...rangement.etageres.map((e) => e.places));
-  const rangees = Math.ceil(plusGrande / maxColonnes);
-  const colonnes = Math.ceil(plusGrande / rangees);
+  const pas = Math.floor((largeurUtile > 0 ? largeurUtile : 322) / colonnes);
+  const diametre = Math.min(56, Math.max(36, pas - 4));
+  const cellule = diametre + 4;
+  const styleGrille = `--colonnes:${colonnes};--cell:${cellule}px;--d:${diametre}px`;
 
   // Bandeau de mode (placement ou déplacement).
   let bandeau = '';
@@ -97,7 +96,7 @@ async function dessiner(zone) {
       return `<button type="button" class="place place-occupee${surligne}" style="${style}" data-e="${e}" data-p="${p}" data-pos="${pos.id}"
         aria-label="${esc(emplacement)} : ${esc(nomVin(vin))} ${vin.millesime || ''}"></button>`;
     }).join('');
-    return `<div class="etagere"><p class="etagere-nom">${esc(nomEtagere(rangement, e))}</p><div class="etagere-places" style="--colonnes:${colonnes}">${cases}</div></div>`;
+    return `<div class="etagere"><p class="etagere-nom">${esc(nomEtagere(rangement, e))}</p><div class="etagere-places" style="${styleGrille}">${cases}</div></div>`;
   }).join('');
 
   zone.innerHTML = `

@@ -1,7 +1,7 @@
 // Écran « Rangement » : création et modification (nom, type, étagères), avec catalogue de modèles.
-import { db } from './db.js';
+import { db, nettoyerRangement } from './db.js';
 import {
-  TYPES_RANGEMENT, MAX_ETAGERES, MAX_PLACES, creerRangement, modifierRangement, supprimerRangement,
+  TYPES_RANGEMENT, MAX_ETAGERES, MAX_PLACES, MAX_FACADE, facadeDe, facadeParDefaut, creerRangement, modifierRangement, supprimerRangement,
   positionsHorsLimites, nomEtagere, listerMarques, listerModeles, etageresDuModele, typeRangementDuModele
 } from './rangements.js';
 import { esc, html } from './util.js';
@@ -20,12 +20,13 @@ export async function vueRangement(racine, id = null) {
   if (modification) {
     const existant = await db.rangements.get(id);
     if (!existant) { location.hash = '#/reglages'; return; }
-    rangement = existant;
+    rangement = nettoyerRangement(existant);
   }
   // Copie de travail des étagères.
   let etageres = rangement.etageres.map((e) => ({ nom: e.nom || '', places: e.places }));
   let modeleChoisi = null; // entrée du catalogue (pour l'info sous les listes)
   let estimee = false;
+  const facadeDepart = modification ? facadeDe(rangement) : facadeParDefaut(etageres);
 
   const marques = listerMarques();
   racine.innerHTML = `
@@ -50,6 +51,9 @@ export async function vueRangement(racine, id = null) {
           <input type="text" name="places" inputmode="numeric" maxlength="2" autocomplete="off"></label>
       </div>
       <p class="secondaire" id="total-places"></p>
+      <label class="champ"><span>Bouteilles de front (largeur), 1 à ${MAX_FACADE}</span>
+        <input type="text" name="facade" inputmode="numeric" maxlength="2" autocomplete="off" value="${facadeDepart}"></label>
+      <p class="secondaire">Nombre de bouteilles côte à côte sur une rangée : toutes les étagères ont la même largeur. Avec moins de bouteilles par étagère, le plan montre moins de rangées, pas des rangées plus courtes.</p>
       <button type="button" class="lien-discret" id="bouton-perso" aria-expanded="false">Personnaliser étagère par étagère</button>
       <div id="perso" class="perso" hidden></div>
       <p class="erreur" role="alert" id="erreur"></p>
@@ -132,6 +136,7 @@ export async function vueRangement(racine, id = null) {
     zoneInfo.hidden = false;
     zoneInfo.innerHTML = `
       <p><strong>Capacité fabricant : ${m.capacite} bouteilles · ${nb} ${nb > 1 ? 'étagères' : 'étagère'}</strong></p>
+      ${Number.isFinite(m.largeurCm) ? `<p class="secondaire">Largeur : ${esc(m.largeurCm)} cm</p>` : ''}
       ${m.note ? `<p class="secondaire note-modele">${esc(m.note)}</p>` : ''}
       <p class="secondaire">Configuration d'après la fiche du fabricant${m.source && /^https?:\/\//.test(m.source)
         ? ` · <a href="${esc(m.source)}" target="_blank" rel="noopener noreferrer">Source</a>` : ''}</p>
@@ -162,6 +167,7 @@ export async function vueRangement(racine, id = null) {
     form.elements.nom.value = `${m.marque} ${m.modele}`;
     form.elements.type.value = typeRangementDuModele(m);
     zoneErreur.textContent = '';
+    form.elements.facade.value = facadeParDefaut(etageres); // recalculé au choix d'un modèle seulement
     majChamps(); dessinerPerso(); afficherInfo();
     // Répartition inégale : on montre directement le détail.
     basculerPerso(!etageres.every((e) => e.places === etageres[0].places));
@@ -175,7 +181,9 @@ export async function vueRangement(racine, id = null) {
     if (etageres.some((e) => !Number.isInteger(e.places) || e.places < 1 || e.places > MAX_PLACES)) {
       return { erreur: `Chaque étagère doit avoir entre 1 et ${MAX_PLACES} places.` };
     }
-    return { champs: { nom, type: form.elements.type.value, etageres: etageres.map((e) => ({ nom: e.nom.trim(), places: e.places })) } };
+    const facade = form.elements.facade.value.trim() === '' ? facadeParDefaut(etageres) : entier(form.elements.facade.value, 1, MAX_FACADE);
+    if (facade === null) return { erreur: `Les bouteilles de front doivent être entre 1 et ${MAX_FACADE}.` };
+    return { champs: { nom, type: form.elements.type.value, facade, etageres: etageres.map((e) => ({ nom: e.nom.trim(), places: e.places })) } };
   }
 
   form.addEventListener('submit', async (e) => {

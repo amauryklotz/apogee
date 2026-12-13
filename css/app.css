@@ -344,6 +344,10 @@ dialog.feuille::backdrop { background: rgba(58, 13, 24, 0.45); }
 .scan + .formulaire, .photo-scan + .formulaire { padding-top: 8px; }
 /* Champ rempli par le scan : léger liseré doré à vérifier */
 .champ-scan input, .champ-scan select, .champ-scan textarea { background: #FFFBF2; border-color: var(--or); box-shadow: inset 3px 0 0 var(--or); }
+.champ-deduit input, .champ-deduit select, .champ-deduit textarea { background: #F1F3F6; border: 2px dashed #6B7785; box-shadow: none; }
+.champ-deduit > span::after { content: ' · déduit, à vérifier'; color: #4F5B69; font-weight: 400; }
+.completer { margin-top: 4px; }
+.completer .bouton { width: 100%; }
 .champ-scan > span::after { content: ' · lu sur l\2019étiquette'; color: var(--or-fonce); font-weight: 400; }
 
 /* ---------- Réglages : choix, messages ---------- */
@@ -390,10 +394,10 @@ dialog.feuille::backdrop { background: rgba(58, 13, 24, 0.45); }
 }
 .etagere-nom { position: sticky; left: 0; width: max-content; padding-left: 4px; font-size: 12px; font-weight: 600; color: var(--ardoise); }
 /* Les places passent à la ligne : « --colonnes » places par rangée, de gauche à droite puis de haut en bas. */
-.etagere-places { display: grid; grid-template-columns: repeat(var(--colonnes, 7), 44px); }
-.place { position: relative; width: 44px; height: 44px; padding: 0; background: none; border: 0; cursor: pointer; }
+.etagere-places { display: grid; grid-template-columns: repeat(var(--colonnes, 7), var(--cell, 48px)); }
+.place { position: relative; width: var(--cell, 48px); height: var(--cell, 48px); padding: 0; background: none; border: 0; cursor: pointer; }
 .place::before {
-  content: ''; position: absolute; inset: 2px; box-sizing: border-box; border-radius: 50%;
+  content: ''; position: absolute; inset: calc((var(--cell, 48px) - var(--d, 44px)) / 2); box-sizing: border-box; border-radius: 50%;
   background: var(--fond, transparent); border: 2px solid var(--bord, rgba(58, 13, 24, 0.28));
 }
 .place-vide::before { border: 2px dashed #B9A9A6; }
@@ -454,3 +458,5 @@ dialog.feuille::backdrop { background: rgba(58, 13, 24, 0.45); }
 
 /* Lien dans une phrase, avec une cible tactile de 44 px de haut */
 .lien-cible { display: inline-flex; align-items: center; min-height: 44px; min-width: 44px; padding: 0 4px; }
+/* Zone de toucher d'au moins 44 px même quand le cercle est plus petit */
+.place::after { content: ''; position: absolute; inset: min(0px, calc((var(--cell, 48px) - 44px) / 2)); }

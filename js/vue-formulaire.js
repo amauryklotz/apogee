@@ -3,46 +3,78 @@ import { db, ajouterVin, modifierVin } from './db.js';
 import { esc, html, normaliser, adressePhoto, lirePrix, COULEURS } from './util.js';
 import { entete, selecteurQuantite, toast } from './ui.js';
 import { lireCleApi } from './prefs.js';
-import { preparerImage, lireEtiquette, messageErreur, ErreurScan } from './scan.js';
+import { preparerImage, lireEtiquette, completerChamps, messageErreur, ErreurScan } from './scan.js';
 
 const ICONE_APPAREIL = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l1.5-2.5h7L17 8h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13" r="3.6"/></svg>`;
 
-// Écrit une valeur lue par le scan dans un champ et le marque visuellement.
+// Écrit une valeur dans un champ et le marque visuellement :
+// 'etiquette' = lu sur l'étiquette (or), 'deduit' = déduit, à vérifier (gris ardoise, bordure pointillée).
 // Un champ marqué perd son marqueur dès que l'utilisateur le modifie.
-function remplirChamp(form, nom, valeur) {
-  if (valeur === null || valeur === undefined || String(valeur).trim() === '') return;
+function marquer(form, nom, origine) {
   const champ = form.elements[nom];
-  champ.value = String(valeur).trim();
   const etiquette = champ.closest('.champ');
-  etiquette.classList.add('champ-scan');
-  champ.addEventListener('input', () => etiquette.classList.remove('champ-scan'), { once: true });
+  const classe = origine === 'deduit' ? 'champ-deduit' : 'champ-scan';
+  etiquette.classList.remove('champ-scan', 'champ-deduit');
+  etiquette.classList.add(classe);
+  const evenement = champ.tagName === 'SELECT' ? 'change' : 'input';
+  champ.addEventListener(evenement, () => etiquette.classList.remove(classe), { once: true });
 }
 
-// Reporte le résultat du scan dans le formulaire.
+function remplirChamp(form, nom, valeur, origine = 'etiquette') {
+  if (valeur === null || valeur === undefined || String(valeur).trim() === '') return false;
+  form.elements[nom].value = String(valeur).trim();
+  marquer(form, nom, origine);
+  return true;
+}
+
+// Reporte le résultat du scan dans le formulaire. Renvoie true si au moins un champ est déduit.
+// lu : { champ: { valeur, origine } } (voir normaliserChamps dans scan.js).
 function prerempli(form, lu) {
-  const texte = (v) => (typeof v === 'string' ? v : '');
-  remplirChamp(form, 'domaine', texte(lu.domaine));
+  const texte = (nom) => (typeof lu[nom].valeur === 'string' ? lu[nom].valeur : '');
+  let deduit = false;
+  const mettre = (nom, valeur) => {
+    if (remplirChamp(form, nom, valeur, lu[nom] ? lu[nom].origine : 'etiquette') && lu[nom] && lu[nom].origine === 'deduit') deduit = true;
+  };
+  mettre('domaine', texte('domaine'));
   // Les mentions (« 1er cru »…) sont ajoutées à la cuvée pour que l'estimation reconnaisse le niveau.
-  const mentions = texte(lu.mentions).trim();
-  let cuvee = texte(lu.cuvee).trim();
+  const mentions = texte('mentions').trim();
+  let cuvee = texte('cuvee').trim();
   if (mentions && !normaliser(cuvee).includes(normaliser(mentions))) cuvee = [cuvee, mentions].filter(Boolean).join(' ');
-  remplirChamp(form, 'cuvee', cuvee);
-  remplirChamp(form, 'appellation', texte(lu.appellation));
-  remplirChamp(form, 'region', texte(lu.region));
-  remplirChamp(form, 'pays', texte(lu.pays));
-  if (COULEURS.includes(lu.couleur)) {
-    form.elements.couleur.value = lu.couleur;
-    form.elements.couleur.closest('.champ').classList.add('champ-scan');
-    form.elements.couleur.addEventListener('change', () => form.elements.couleur.closest('.champ').classList.remove('champ-scan'), { once: true });
+  remplirChamp(form, 'cuvee', cuvee, 'etiquette');
+  mettre('appellation', texte('appellation'));
+  mettre('region', texte('region'));
+  mettre('pays', texte('pays'));
+  if (COULEURS.includes(lu.couleur.valeur)) {
+    form.elements.couleur.value = lu.couleur.valeur;
+    marquer(form, 'couleur', lu.couleur.origine);
+    if (lu.couleur.origine === 'deduit') deduit = true;
   }
-  const millesime = Number(lu.millesime);
-  if (Number.isInteger(millesime) && millesime >= 1900 && millesime <= new Date().getFullYear()) {
+  const millesime = Number(lu.millesime.valeur);
+  if (lu.millesime.valeur !== null && Number.isInteger(millesime) && millesime >= 1900 && millesime <= new Date().getFullYear()) {
     form.elements.nonMillesime.checked = false;
     form.elements.millesime.disabled = false;
-    remplirChamp(form, 'millesime', millesime);
+    remplirChamp(form, 'millesime', millesime, 'etiquette');
   }
-  remplirChamp(form, 'cepages', texte(lu.cepages));
-  remplirChamp(form, 'notes', texte(lu.remarques));
+  mettre('cepages', texte('cepages'));
+  remplirChamp(form, 'notes', texte('remarques'), 'etiquette');
+  return deduit;
+}
+
+// Complète seulement les champs VIDES avec des valeurs déduites.
+// Renvoie le nombre de champs remplis.
+function appliquerDeductions(form, deduit, couleurLibre) {
+  let n = 0;
+  for (const nom of ['appellation', 'region', 'pays', 'cepages']) {
+    const valeur = deduit[nom] && deduit[nom].valeur;
+    if (valeur && form.elements[nom].value.trim() === '') { remplirChamp(form, nom, valeur, 'deduit'); n++; }
+  }
+  const couleur = deduit.couleur && deduit.couleur.valeur;
+  if (couleur && COULEURS.includes(couleur) && couleurLibre()) {
+    form.elements.couleur.value = couleur;
+    marquer(form, 'couleur', 'deduit');
+    n++;
+  }
+  return n;
 }
 
 // Lit et vérifie le formulaire. Renvoie { champs } ou { erreur, champ }.
@@ -136,6 +168,10 @@ export async function vueFormulaire(racine, id = null) {
         <input type="text" name="prixAchat" inputmode="decimal" autocomplete="off" placeholder="ex. 24,50"
                value="${typeof ligneCave.prixAchat === 'number' ? String(ligneCave.prixAchat).replace('.', ',') : ''}"></label>` : ''}
 
+      ${lireCleApi() ? `<div class="completer">
+        <button type="button" class="bouton bouton-secondaire" id="bouton-completer">Compléter les champs manquants</button>
+        <p class="erreur" role="alert" id="erreur-completer"></p>
+      </div>` : ''}
       <p class="erreur" role="alert" id="erreur"></p>
       <div id="zone-actions" class="actions-formulaire"></div>
     </form>`;
@@ -149,6 +185,42 @@ export async function vueFormulaire(racine, id = null) {
     form.elements.millesime.disabled = form.elements.nonMillesime.checked;
     if (form.elements.nonMillesime.checked) form.elements.millesime.value = '';
   });
+
+  // Couleur « libre » : à l'ajout, tant que l'utilisateur n'y a pas touché ; jamais en modification.
+  let couleurTouchee = modification;
+  form.elements.couleur.addEventListener('change', () => { couleurTouchee = true; });
+
+  // Bouton « Compléter les champs manquants » (seulement si une clé est enregistrée).
+  const boutonCompleter = racine.querySelector('#bouton-completer');
+  if (boutonCompleter) {
+    const zoneErreurCompleter = racine.querySelector('#erreur-completer');
+    boutonCompleter.addEventListener('click', async () => {
+      zoneErreurCompleter.textContent = '';
+      const v = (nom) => form.elements[nom].value.trim();
+      const connus = {};
+      for (const nom of ['domaine', 'cuvee', 'appellation', 'region', 'pays', 'cepages']) if (v(nom)) connus[nom] = v(nom);
+      if (!form.elements.nonMillesime.checked && v('millesime')) connus.millesime = v('millesime');
+      if (couleurTouchee) connus.couleur = form.elements.couleur.value;
+      if (!connus.domaine && !connus.cuvee && !connus.appellation) {
+        zoneErreurCompleter.textContent = 'Renseignez d\u2019abord le domaine, la cuvée ou l\u2019appellation.';
+        return;
+      }
+      if (!navigator.onLine) { zoneErreurCompleter.textContent = messageErreur(new ErreurScan('hors-ligne')); return; }
+      boutonCompleter.disabled = true;
+      boutonCompleter.textContent = 'Recherche en cours…';
+      try {
+        const deduit = await completerChamps(lireCleApi(), connus);
+        const n = appliquerDeductions(form, deduit, () => !couleurTouchee);
+        if (n > 0) toast(n === 1 ? '1 champ complété, à vérifier' : `${n} champs complétés, à vérifier`);
+        else toast('Rien à compléter');
+      } catch (erreur) {
+        zoneErreurCompleter.textContent = messageErreur(erreur instanceof ErreurScan ? erreur : new ErreurScan('autre'));
+      } finally {
+        boutonCompleter.disabled = false;
+        boutonCompleter.textContent = 'Compléter les champs manquants';
+      }
+    });
+  }
 
   // Vérifie, affiche l'erreur éventuelle, renvoie les champs si tout est bon.
   function valider() {
@@ -220,7 +292,11 @@ export async function vueFormulaire(racine, id = null) {
       afficherFormulaire();
       try {
         const lu = await lireEtiquette(lireCleApi(), image.base64);
-        prerempli(form, lu);
+        const deduit = prerempli(form, lu);
+        couleurTouchee = lu.couleur.valeur !== null;
+        el('bandeau-verif').textContent = deduit
+          ? 'Vérifiez les informations : certaines sont déduites'
+          : "Vérifiez les informations lues sur l'étiquette";
         el('bandeau-verif').hidden = false;
         el('saisie-manuelle').hidden = true;
         el('bouton-scan').querySelector('span').textContent = 'Scanner une autre étiquette';

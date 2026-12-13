@@ -31,9 +31,11 @@ Le scan envoie la photo de l'étiquette à l'API de Claude (Anthropic), qui la l
 
 1. Créez une clé sur https://console.anthropic.com/ (section « API keys »). Chaque scan est **facturé sur votre compte** Anthropic.
 2. Dans l'app : **Réglages > Scan d'étiquette**, collez la clé, touchez **Enregistrer**, puis **Tester la clé** (« Clé valide »).
-3. Dans **Ajouter** (le « + »), touchez **Scanner l'étiquette** : l'iPhone propose de prendre une photo ou d'en choisir une. Vérifiez les champs préremplis (marqués d'un liseré doré), corrigez si besoin, puis ajoutez à la cave ou aux souhaits.
+3. Dans **Ajouter** (le « + »), touchez **Scanner l'étiquette** : l'iPhone propose de prendre une photo ou d'en choisir une. Vérifiez les champs préremplis (liseré doré = lu sur l'étiquette ; bordure pointillée grise « déduit, à vérifier » = déduit par l'IA : cépages, région, pays, couleur), corrigez si besoin, puis ajoutez à la cave ou aux souhaits.
 
 La clé est stockée **uniquement sur l'iPhone** (`localStorage`). Elle n'est jamais exportée ni affichée. La photo est envoyée à Anthropic le temps de la lecture ; seule une miniature est gardée dans l'app. Le modèle utilisé se change en haut de `js/scan.js` (constante `MODELE`). Sans clé ou hors ligne, la saisie à la main reste possible.
+
+Le bouton **Compléter les champs manquants** (formulaire d'ajout ou de modification, visible seulement si une clé est enregistrée) demande à Claude de déduire, à partir de ce qui est déjà saisi, les champs encore vides (appellation, région, pays, couleur, cépages). Les champs déjà remplis ne sont jamais modifiés ; le millésime, le domaine et la cuvée ne sont jamais déduits.
 
 ## Fenêtre de dégustation
 
@@ -52,6 +54,8 @@ Chaque vin affiche un statut : **En garde**, **Prêt à boire**, **À son apogé
 
 Règles : une place ne contient qu'une bouteille, et un vin ne peut pas avoir plus de places que de bouteilles en cave. Si vous réduisez un rangement, les bouteilles hors limites deviennent « non placées » (après confirmation).
 Le fichier `js/modeles-caves.js` contient le catalogue de modèles (marque, modèle, capacité, nombre de clayettes, lien vers la fiche du fabricant). Quand la répartition par étagère n'est pas connue, l'app répartit la capacité à parts égales et met le reste dans la dernière étagère (« Bas / zone de stockage ») : à ajuster. Les étagères très larges passent à la ligne sur le plan.
+
+Largeur du plan : le champ **Bouteilles de front (largeur)** (1 à 20) fixe le nombre de colonnes, identique pour toutes les étagères. Par défaut : 7, ou moins si les étagères ont moins de places. Les étagères sont toujours nommées « Étagère 1, 2… » de haut en bas, sauf si vous saisissez un nom.
 
 ## Statistiques et valeur de la cave
 

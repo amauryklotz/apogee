@@ -148,15 +148,44 @@ export async function testerCle(cle) {
   });
 }
 
+const CHAMPS_LUS = ['domaine', 'cuvee', 'appellation', 'region', 'pays', 'couleur', 'millesime', 'cepages', 'mentions', 'remarques'];
+// Champs qu'on n'a jamais le droit de déduire : ils doivent être lus sur l'étiquette.
+const CHAMPS_NON_DEDUCTIBLES = ['domaine', 'cuvee', 'millesime'];
+
 const CONSIGNE = `Tu lis l'étiquette d'une bouteille de vin sur la photo.
 Réponds uniquement par un objet JSON, sans aucun autre texte, avec exactement ces clés :
-"domaine", "cuvee", "appellation", "region", "pays", "couleur", "millesime", "cepages", "mentions", "remarques".
-- Recopie ce qui est lisible sur l'étiquette, sans rien inventer.
-- Mets null pour un champ illisible ou absent.
-- "couleur" : une seule de ces valeurs exactes : ${COULEURS.map((c) => `"${c}"`).join(', ')}. Ne la déduis que si l'étiquette ou l'appellation la rend évidente, sinon null.
+${CHAMPS_LUS.map((c) => `"${c}"`).join(', ')}.
+Chaque clé vaut un objet {"valeur": ..., "origine": ...} où "origine" est :
+- "etiquette" si la valeur est écrite sur l'étiquette ;
+- "deduit" si tu la déduis de tes connaissances (par exemple les cépages habituels de l'appellation ou du domaine, la région et le pays d'après l'appellation, la couleur d'après l'appellation ou la cuvée).
+Règles :
+- Ne déduis JAMAIS "millesime", "domaine" ni "cuvee" : ils doivent être lus sur l'étiquette, sinon {"valeur": null, "origine": "etiquette"}.
+- Tu peux déduire "cepages", "region", "pays", "couleur" et "appellation" quand c'est raisonnablement sûr. Si tu n'es pas raisonnablement sûr, mets null.
+- "couleur" : une seule de ces valeurs exactes : ${COULEURS.map((c) => `"${c}"`).join(', ')}.
 - "millesime" : l'année en nombre entier (par exemple 2016), ou null.
 - "mentions" : classement ou mentions particulières (« Grand Cru Classé », « 1er cru », « vendanges tardives », etc.).
-- "remarques" : tout élément utile non classé ailleurs (très court), ou null.`;
+- "remarques" : tout élément utile non classé ailleurs (très court), ou null.
+- Ne recopie que ce qui est lisible ; ne rien inventer.`;
+
+// Met la réponse sous la forme { champ: { valeur, origine } }.
+// Ancien format (valeurs simples) : tout est considéré comme lu sur l'étiquette.
+export function normaliserChamps(obj) {
+  const sortie = {};
+  for (const nom of CHAMPS_LUS) {
+    let brut = obj[nom];
+    let valeur = brut;
+    let origine = 'etiquette';
+    if (brut && typeof brut === 'object' && !Array.isArray(brut)) {
+      valeur = brut.valeur;
+      origine = brut.origine === 'deduit' ? 'deduit' : 'etiquette';
+    }
+    if (valeur === undefined || (typeof valeur === 'string' && valeur.trim() === '')) valeur = null;
+    // Garde-fou : une valeur « déduite » pour domaine, cuvée ou millésime est écartée.
+    if (origine === 'deduit' && CHAMPS_NON_DEDUCTIBLES.includes(nom)) valeur = null;
+    sortie[nom] = { valeur, origine };
+  }
+  return sortie;
+}
 
 // Extrait le premier objet {…} du texte et le lit. Renvoie null si illisible.
 export function extraireJson(texte) {
@@ -185,5 +214,31 @@ export async function lireEtiquette(cle, base64) {
   });
   const obj = extraireJson(premierTexte(reponse));
   if (!obj) throw new ErreurScan('illisible');
-  return obj;
+  return normaliserChamps(obj);
+}
+
+// Complète les champs manquants à partir de ceux déjà remplis (appel texte seul, sans image).
+// connus : objet { domaine, cuvee, appellation, region, pays, couleur, millesime, cepages } (valeurs non vides).
+// Renvoie { appellation, region, pays, couleur, cepages } sous forme { valeur, origine: 'deduit' }.
+export async function completerChamps(cle, connus) {
+  const reponse = await appeler(cle, {
+    model: MODELE, max_tokens: 400,
+    messages: [{
+      role: 'user',
+      content: `Voici ce que je sais d'un vin (JSON) : ${JSON.stringify(connus)}
+Déduis de tes connaissances les informations manquantes, seulement si c'est raisonnablement sûr :
+"appellation", "region", "pays", "couleur" (une seule valeur parmi ${COULEURS.map((c) => `"${c}"`).join(', ')}) et "cepages" (assemblage habituel de l'appellation ou du domaine).
+Ne touche jamais au domaine, à la cuvée ni au millésime.
+Réponds uniquement par un objet JSON avec ces cinq clés ; mets null pour ce dont tu n'es pas raisonnablement sûr.`
+    }]
+  });
+  const obj = extraireJson(premierTexte(reponse));
+  if (!obj) throw new ErreurScan('illisible');
+  const sortie = {};
+  for (const nom of ['appellation', 'region', 'pays', 'couleur', 'cepages']) {
+    let v = obj[nom];
+    if (v && typeof v === 'object') v = v.valeur;
+    sortie[nom] = typeof v === 'string' && v.trim() ? { valeur: v.trim(), origine: 'deduit' } : { valeur: null, origine: 'deduit' };
+  }
+  return sortie;
 }

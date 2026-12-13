@@ -15,6 +15,7 @@ export const MODELES_CAVES = [
   { marque: 'Liebherr', modele: 'WPgbi 7473', type: 'multi', capacite: 182, nbEtageres: 11, source: B + '1222903', note: '11 clayettes coulissantes en bois (fiche Boulanger).' },
   { marque: 'Liebherr', modele: 'WSbsi 5252', type: 'multi', capacite: 155, nbEtageres: 8, source: B + '1239497', note: '8 clayettes en bois réglables (fiche Boulanger).' },
   { marque: 'Liebherr', modele: 'EWTgb 2383-26', type: 'encastrable', capacite: 51, nbEtageres: 5, source: B + '1209225', note: '5 clayettes coulissantes en bois dont 4 sur rails télescopiques ; cave polyvalente full intégrable (fiche Boulanger).' },
+  { marque: 'Liebherr', modele: 'WK 201-21 Vinothek', type: 'vieillissement', capacite: 200, nbEtageres: 5, source: 'https://www.electromenager-compare.com/cave-a-vin-LIEWK201-LIEBHERR-WK-201.htm', note: '5 clayettes en bois. Modèle plus fabriqué. 200 bouteilles 75 cl (201 selon certains sites).' },
 
   // ---------- La Sommelière (Boulanger) ----------
   { marque: 'La Sommelière', modele: 'APOGEE255PVN', type: 'vieillissement', capacite: 254, nbEtageres: 6, source: B + '1227130', note: '6 clayettes en bois classiques (fiche Boulanger).' },

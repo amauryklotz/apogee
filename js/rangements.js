@@ -1,6 +1,6 @@
 // Rangements (armoires, casiers…) et positions des bouteilles sur le plan de cave.
 // Règles : une place ne contient qu'une bouteille ; un vin n'a jamais plus de positions que de bouteilles en cave.
-import { db } from './db.js';
+import { db, nettoyerRangement } from './db.js';
 import { MODELES_CAVES } from './modeles-caves.js';
 
 export const TYPES_RANGEMENT = [
@@ -19,7 +19,7 @@ export const totalPlaces = (rangement) => rangement.etageres.reduce((s, e) => s 
 
 /* ---------- Lecture ---------- */
 
-export const listerRangements = async () => (await db.rangements.toArray()).sort((a, b) => a.ordre - b.ordre || a.id - b.id);
+export const listerRangements = async () => (await db.rangements.toArray()).map(nettoyerRangement).sort((a, b) => a.ordre - b.ordre || a.id - b.id);
 export const listerPositions = () => db.positions.toArray();
 
 // Positions d'un vin, avec le rangement correspondant.
@@ -77,9 +77,9 @@ export const retirerPosition = (positionId) => db.positions.delete(positionId);
 
 /* ---------- Rangements : création, modification, suppression ---------- */
 
-export async function creerRangement({ nom, type, etageres }) {
+export async function creerRangement({ nom, type, etageres, facade }) {
   const dernier = (await db.rangements.orderBy('ordre').last());
-  return db.rangements.add({ nom, type, etageres, ordre: dernier ? dernier.ordre + 1 : 0, createdAt: maintenant() });
+  return db.rangements.add({ nom, type, etageres, facade, ordre: dernier ? dernier.ordre + 1 : 0, createdAt: maintenant() });
 }
 
 // Positions qui ne rentrent plus dans une nouvelle configuration d'étagères.
@@ -89,11 +89,11 @@ export async function positionsHorsLimites(rangementId, etageres) {
 }
 
 // Enregistre un rangement modifié. Les bouteilles hors limites deviennent « non placées ».
-export async function modifierRangement(id, { nom, type, etageres }) {
+export async function modifierRangement(id, { nom, type, etageres, facade }) {
   await db.transaction('rw', db.rangements, db.positions, async () => {
     const horsLimites = await positionsHorsLimites(id, etageres);
     await db.positions.bulkDelete(horsLimites.map((p) => p.id));
-    await db.rangements.update(id, { nom, type, etageres });
+    await db.rangements.update(id, { nom, type, etageres, facade });
   });
 }
 
@@ -135,10 +135,14 @@ export function etageresDuModele(modele) {
   const n = Math.max(1, modele.nbEtageres || 1);
   const base = Math.max(1, Math.floor(modele.capacite / n));
   const etageres = Array.from({ length: n }, () => ({ nom: '', places: base }));
-  etageres[n - 1].places = Math.max(1, base + modele.capacite - base * n); // le reste va en bas
-  etageres[n - 1].nom = 'Bas / zone de stockage';
+  etageres[n - 1].places = Math.max(1, base + modele.capacite - base * n); // le reste va dans la dernière étagère
   return { etageres, estimee: true };
 }
+
+// Bouteilles de front (largeur d'une étagère) : 7 au plus, ou le plus grand nombre de places si c'est moins.
+export const facadeParDefaut = (etageres) => Math.max(1, Math.min(7, Math.max(...etageres.map((e) => e.places))));
+export const MAX_FACADE = 20;
+export const facadeDe = (rangement) => (Number.isInteger(rangement.facade) && rangement.facade >= 1 ? rangement.facade : facadeParDefaut(rangement.etageres));
 
 // Type de rangement correspondant au type du catalogue.
 export const typeRangementDuModele = (modele) => (modele.type === 'autre' ? 'autre' : 'armoire');
