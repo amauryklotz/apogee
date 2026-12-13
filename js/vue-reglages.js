@@ -5,6 +5,7 @@ import { formaterDate, dateDuJour, pluriel, esc } from './util.js';
 import { CONSERVATION } from './garde.js';
 import { lireConservation, ecrireConservation, lireCleApi, ecrireCleApi, effacerCleApi } from './prefs.js';
 import { testerCle, messageErreur, ErreurScan } from './scan.js';
+import { listerRangements, totalPlaces, deplacerRangement, TYPES_RANGEMENT } from './rangements.js';
 import { VERSION } from './version.js';
 
 const CLE_EXPORT = 'apogee.dernierExport';
@@ -101,6 +102,8 @@ async function importer(fichier) {
 export async function vueReglages(racine) {
   const nbVins = await db.vins.count();
   const persistance = await etatPersistance();
+  const rangements = await listerRangements();
+  const nomType = Object.fromEntries(TYPES_RANGEMENT);
 
   racine.innerHTML = `
     ${entete({ titre: 'Réglages' })}
@@ -114,6 +117,19 @@ export async function vueReglages(racine) {
           <button type="button" class="bouton bouton-secondaire" id="bouton-import">Importer une sauvegarde</button>
           <input type="file" id="fichier-import" accept="application/json,.json" hidden>
         </div>
+      </section>
+
+      <section class="carte-fiche" id="section-rangements">
+        <h2 class="etiquette-or">Mes rangements</h2>
+        <p class="secondaire">Décrivez vos armoires et casiers pour placer vos bouteilles sur le plan de la cave.</p>
+        ${rangements.length ? `<ul class="rangements">${rangements.map((r, i) => `<li data-id="${r.id}">
+          <a class="rangement-lien" href="#/rangement/${r.id}"><strong>${esc(r.nom)}</strong>
+            <span class="secondaire">${esc(nomType[r.type] || 'Autre')} · ${r.etageres.length} étagères · ${totalPlaces(r)} places</span></a>
+          <span class="rangement-ordre">
+            <button type="button" class="bouton-rond" data-sens="-1" aria-label="Monter ${esc(r.nom)}" ${i === 0 ? 'disabled' : ''}>↑</button>
+            <button type="button" class="bouton-rond" data-sens="1" aria-label="Descendre ${esc(r.nom)}" ${i === rangements.length - 1 ? 'disabled' : ''}>↓</button>
+          </span></li>`).join('')}</ul>` : ''}
+        <a class="bouton bouton-secondaire" href="#/rangement/nouveau">Ajouter un rangement</a>
       </section>
 
       <section class="carte-fiche">
@@ -151,6 +167,12 @@ export async function vueReglages(racine) {
         <p>Apogée, version ${VERSION}</p>
       </section>
     </section>`;
+
+  /* Ordre des rangements */
+  racine.querySelectorAll('[data-sens]').forEach((b) => b.addEventListener('click', async () => {
+    await deplacerRangement(Number(b.closest('li').dataset.id), Number(b.dataset.sens));
+    vueReglages(racine);
+  }));
 
   /* Conservation */
   racine.querySelectorAll('[name=conservation]').forEach((r) => r.addEventListener('change', () => {
@@ -230,7 +252,8 @@ export async function vueReglages(racine) {
     champFichier.value = '';
     if (fichier) {
       await importer(fichier);
-      vueReglages(racine); // rafraîchit les compteurs
+      // Rafraîchit les compteurs, sauf si on a déjà changé d'écran pendant l'import.
+      if (location.hash === '#/reglages') vueReglages(racine);
     }
   });
 }

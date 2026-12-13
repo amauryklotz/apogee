@@ -1,9 +1,14 @@
 // Écran « Fiche vin ».
 import {
   lireFiche, boireBouteille, ajouterBouteille, mettreEnCave, mettreAuxSouhaits, supprimerVin,
-  ajouterFenetre, supprimerFenetre, definirReference
+  ajouterFenetre, supprimerFenetre, definirReference, enregistrerPrixMarche
 } from './db.js';
-import { esc, html, pastille, pastilleStatut, adressePhoto, formaterDate, dateDuJour, pluriel } from './util.js';
+import { esc, html, pastille, pastilleStatut, adressePhoto, formaterDate, dateDuJour, pluriel, formaterEuros } from './util.js';
+import { positionsDuVin, listerRangements, nomEtagere } from './rangements.js';
+import { ouvrirPlan } from './vue-plan.js';
+import { estimerPrix } from './prix.js';
+import { lireCleApi } from './prefs.js';
+import { messageErreur, ErreurScan } from './scan.js';
 import { entete, feuille, confirmer, selecteurQuantite, toast } from './ui.js';
 import { calculerStatut, TYPES_SOURCE } from './estimation.js';
 import { friseEstimation, friseSourcee } from './frise.js';
@@ -15,6 +20,18 @@ function lienValide(texte) {
     const u = new URL(texte);
     return u.protocol === 'http:' || u.protocol === 'https:' ? u.href : null;
   } catch { return null; }
+}
+
+// Feuille « Quelle bouteille retirer du plan ? ». Renvoie l'id de la position choisie, ou null.
+async function demanderPosition(emplacements) {
+  const corps = html(`<div class="choix">${emplacements.map(({ position, rangement }, i) => `
+    <label class="choix-ligne"><input type="radio" name="position" value="${position.id}" ${i === 0 ? 'checked' : ''}>
+    <span>${esc(rangement.nom)} · ${esc(nomEtagere(rangement, position.etagere))} · Place ${position.place + 1}</span></label>`).join('')}</div>`);
+  const choix = await feuille({
+    titre: 'Quelle place libérer ?', message: 'Cette bouteille est sur le plan : choisissez la place qui se libère.', corps,
+    boutons: [{ id: 'ok', libelle: 'Boire', style: 'principal' }, { id: 'non', libelle: 'Annuler' }]
+  });
+  return choix === 'ok' ? Number(corps.querySelector('[name=position]:checked').value) : null;
 }
 
 // Feuille « Ajouter une fenêtre sourcée ». Renvoie la fenêtre saisie, ou null si annulée.
@@ -78,6 +95,9 @@ export async function vueFiche(racine, id) {
     return;
   }
   const { vin, cave, souhait, consommations, fenetres } = fiche;
+  const emplacements = cave ? await positionsDuVin(id) : [];
+  const rangements = cave ? await listerRangements() : [];
+  const nonPlacees = cave ? Math.max(0, cave.quantite - emplacements.length) : 0;
   const aujourdhui = new Date();
   const statut = calculerStatut(vin, { cave, fenetres, conservation: lireConservation(), aujourdhui });
   const rafraichir = () => vueFiche(racine, id);
@@ -120,6 +140,47 @@ export async function vueFiche(racine, id) {
         <li><span class="historique-date">${formaterDate(c.date)}</span>
         ${c.note ? `<span class="historique-note">${esc(c.note)}</span>` : ''}</li>`).join('')}</ul>`;
 
+  // Section « Emplacements » (plan de cave).
+  const blocEmplacements = cave ? `
+    <section class="carte-fiche" id="section-emplacements">
+      <h2 class="etiquette-or">Emplacements</h2>
+      ${emplacements.length ? `<ul class="emplacements">${emplacements.map(({ position, rangement }) => `<li>
+        <button type="button" class="ligne-emplacement" data-action="voir-position" data-rangement="${rangement.id}">
+          ${esc(rangement.nom)} · ${esc(nomEtagere(rangement, position.etagere))} · Place ${position.place + 1}</button></li>`).join('')}</ul>`
+        : '<p class="secondaire">Aucune bouteille placée sur le plan.</p>'}
+      ${nonPlacees > 0 ? `<p class="secondaire">${pluriel(nonPlacees, 'bouteille non placée', 'bouteilles non placées')}</p>` : ''}
+      ${nonPlacees > 0 && rangements.length ? '<button type="button" class="bouton bouton-secondaire" data-action="placer">Placer une bouteille</button>' : ''}
+      ${rangements.length === 0 ? '<a class="bouton bouton-secondaire" href="#/rangement/nouveau">Créer un rangement</a>' : ''}
+    </section>` : '';
+
+  // Section « Valeur » : prix d'achat et prix du marché.
+  const marche = vin.prixMarche;
+  const TYPES_PRIX = { caviste: 'Caviste', enchere: 'Enchères', agregateur: 'Agrégateur', autre: 'Autre source' };
+  let texteMarche = 'Non estimé';
+  if (marche) {
+    const fourchette = marche.min !== null && marche.max !== null && marche.max > marche.min
+      ? ` (de ${formaterEuros(marche.min, marche.devise)} à ${formaterEuros(marche.max, marche.devise)})` : '';
+    texteMarche = `${formaterEuros(marche.valeur, marche.devise)}${fourchette}`;
+  }
+  const blocValeur = `
+    <section class="carte-fiche" id="section-valeur">
+      <h2 class="etiquette-or">Valeur</h2>
+      <dl class="details">
+        ${cave ? `<div class="detail"><dt>Prix d'achat</dt><dd>${typeof cave.prixAchat === 'number'
+          ? `${formaterEuros(cave.prixAchat)} par bouteille` : 'Non renseigné'}</dd></div>` : ''}
+        <div class="detail"><dt>Prix du marché</dt><dd id="prix-marche">${esc(texteMarche)}</dd></div>
+      </dl>
+      ${marche ? `<p class="secondaire">${esc(TYPES_PRIX[marche.type] || 'Source')} ·
+        ${marche.lien ? `<a class="lien-cible" href="${esc(marche.lien)}" target="_blank" rel="noopener noreferrer">${esc(marche.source || 'Source')}</a>` : esc(marche.source || 'Source')}
+        · le ${formaterDate(marche.date)}</p>
+        ${marche.remarques ? `<p class="secondaire">${esc(marche.remarques)}</p>` : ''}` : ''}
+      <p class="erreur" id="erreur-prix" role="alert"></p>
+      <a href="#/reglages" class="lien-discret" id="lien-cle" hidden>Ouvrir les Réglages</a>
+      <p class="scan-chargement" id="prix-chargement" role="status" hidden><i class="spinner" aria-hidden="true"></i> Recherche du prix en cours…</p>
+      <button type="button" class="bouton bouton-secondaire" data-action="estimer-prix">${marche ? 'Actualiser' : 'Estimer le prix du marché'}</button>
+      <p class="secondaire">Estimation indicative, issue d'une recherche web (facturée sur votre compte Anthropic).</p>
+    </section>`;
+
   // Section « Fenêtre de dégustation » : frise de la source de référence, ou de l'estimation.
   const est = statut.estimation;
   const blocEstimation = `${friseEstimation(est, aujourdhui)}<p class="secondaire">${esc(est.explication)}</p>`;
@@ -140,7 +201,7 @@ export async function vueFiche(racine, id) {
     const lien = f.url && lienValide(f.url);
     return `<li>
       <p><span class="type-source">${esc(f.type)}</span>
-        ${lien ? `<a href="${esc(lien)}" target="_blank" rel="noopener noreferrer">${esc(f.source)}</a>` : esc(f.source)}</p>
+        ${lien ? `<a class="lien-cible" href="${esc(lien)}" target="_blank" rel="noopener noreferrer">${esc(f.source)}</a>` : esc(f.source)}</p>
       <p class="secondaire">${f.anneeDebut}–${f.anneeFin} · consultée le ${formaterDate(f.dateConsultation)}</p>
       ${f.extrait ? `<p class="source-extrait">${esc(f.extrait)}</p>` : ''}
       <div class="source-actions">
@@ -160,7 +221,7 @@ export async function vueFiche(racine, id) {
         <p class="fiche-couleur">${pastille(vin.couleur)} <span>${esc(vin.couleur)}</span></p>
       </div>
 
-      ${blocCave}${blocSouhait}${blocAucun}
+      ${blocCave}${blocEmplacements}${blocSouhait}${blocAucun}
 
       <section class="carte-fiche">
         <h2 class="etiquette-or">Détails</h2>
@@ -173,6 +234,8 @@ export async function vueFiche(racine, id) {
           ${ligneDetail('Notes', vin.notes)}
         </dl>
       </section>
+
+      ${blocValeur}
 
       <section class="carte-fiche fiche-fenetre">
         <h2 class="etiquette-or">Fenêtre de dégustation</h2>
@@ -207,9 +270,42 @@ export async function vueFiche(racine, id) {
         boutons: [{ id: 'ok', libelle: 'Boire', style: 'principal' }, { id: 'non', libelle: 'Annuler' }]
       });
       if (choix !== 'ok') return;
-      await boireBouteille(id, note.querySelector('textarea').value.trim());
+      // Plus de positions que de bouteilles après celle-ci : on demande laquelle libérer.
+      let positionId = null;
+      if (emplacements.length > 1 && emplacements.length > cave.quantite - 1 && cave.quantite > 1) {
+        positionId = await demanderPosition(emplacements);
+        if (positionId === null) return;
+      }
+      await boireBouteille(id, note.querySelector('textarea').value.trim(), { positionId });
       toast('Bonne dégustation !');
       rafraichir();
+    }
+
+    if (action === 'voir-position') {
+      ouvrirPlan({ rangementId: Number(bouton.dataset.rangement), surligne: id });
+    }
+
+    if (action === 'placer') {
+      ouvrirPlan({ rangementId: rangements[0].id, placer: id });
+    }
+
+    if (action === 'estimer-prix') {
+      const erreur = racine.querySelector('#erreur-prix');
+      const lien = racine.querySelector('#lien-cle');
+      erreur.textContent = ''; lien.hidden = true;
+      const cle = lireCleApi();
+      if (!cle) { erreur.textContent = messageErreur(new ErreurScan('cle')); lien.hidden = false; return; }
+      bouton.disabled = true;
+      racine.querySelector('#prix-chargement').hidden = false;
+      try {
+        await enregistrerPrixMarche(id, await estimerPrix(cle, vin));
+        toast('Prix du marché enregistré');
+        rafraichir();
+      } catch (e2) {
+        erreur.textContent = messageErreur(e2 instanceof ErreurScan ? e2 : new ErreurScan('autre'));
+        bouton.disabled = false;
+        racine.querySelector('#prix-chargement').hidden = true;
+      }
     }
 
     if (action === 'ajouter-bouteille') {

@@ -1,29 +1,47 @@
 // Écrans « Ma cave » et « Souhaits » : même présentation, la cave ajoute la quantité et le statut.
-import { listerCave, listerSouhaits, fenetresParVin } from './db.js';
+import { listerSouhaits } from './db.js';
+import { caveAvecStatuts } from './statuts.js';
+import { vuePlan } from './vue-plan.js';
 import { esc, normaliser, pastille, pastilleStatut, adressePhoto, pluriel, appellationMillesime } from './util.js';
-import { calculerStatut, URGENCE } from './estimation.js';
-import { lireConservation } from './prefs.js';
+import { URGENCE } from './estimation.js';
 
 export const vueCave = (racine) => afficher(racine, 'cave');
+export const vuePlanCave = (racine) => afficher(racine, 'cave', 'plan');
+
+// Recherche à préremplir à l'ouverture de la liste (depuis les statistiques).
+let rechercheInitiale = '';
+export function ouvrirListeAvecRecherche(texte) {
+  rechercheInitiale = texte;
+  filtre = 'tous';
+  location.hash = '#/cave';
+}
 export const vueSouhaits = (racine) => afficher(racine, 'souhaits');
 
 // Filtre de la cave, gardé quand on va sur une fiche puis qu'on revient.
 let filtre = 'tous';
 const FILTRES = [['tous', 'Tous'], ['boire', 'À boire'], ['garde', 'En garde']];
 
-async function afficher(racine, type) {
+// Sélecteur Liste · Plan en haut de l'écran Cave.
+const commutateur = (vue) => `<nav class="segments commutateur" aria-label="Affichage de la cave">
+  <a href="#/cave" ${vue === 'liste' ? 'aria-current="page"' : ''}>Liste</a>
+  <a href="#/cave/plan" ${vue === 'plan' ? 'aria-current="page"' : ''}>Plan</a></nav>`;
+
+async function afficher(racine, type, vue = 'liste') {
   const estCave = type === 'cave';
-  const elements = estCave ? await listerCave() : await listerSouhaits();
+
+  if (estCave && vue === 'plan') {
+    racine.innerHTML = `
+      <header class="entete entete-accueil">
+        <img class="logo" src="./icons/apogee-logo.svg" alt="" width="40" height="32">
+        <h1 class="entete-titre">Apogée</h1>
+      </header>
+      <section class="page">${commutateur('plan')}<div id="zone-plan"></div></section>`;
+    await vuePlan(racine.querySelector('#zone-plan'));
+    return;
+  }
 
   // Statut de chaque vin (cave seulement).
-  if (estCave) {
-    const fenetres = await fenetresParVin();
-    const conservation = lireConservation();
-    const aujourdhui = new Date();
-    for (const x of elements) {
-      x.statut = calculerStatut(x.vin, { cave: x.ligne, fenetres: fenetres[x.vin.id] || [], conservation, aujourdhui });
-    }
-  }
+  const elements = estCave ? await caveAvecStatuts() : await listerSouhaits();
   const nbUrgents = elements.filter((x) => x.statut && ['declin', 'passe'].includes(x.statut.phase)).length;
 
   // Tri par domaine (ou cuvée), puis millésime.
@@ -39,6 +57,7 @@ async function afficher(racine, type) {
       <h1 class="entete-titre">${estCave ? 'Apogée' : 'Souhaits'}</h1>
     </header>
     <section class="page">
+      ${estCave ? commutateur('liste') : ''}
       <p class="resume" id="resume"></p>
       ${estCave && nbUrgents > 0 ? `<button type="button" class="bandeau-urgent" id="bandeau-urgent">
         ${pluriel(nbUrgents, 'vin', 'vins')} à boire vite</button>` : ''}
@@ -55,6 +74,7 @@ async function afficher(racine, type) {
   const zoneListe = racine.querySelector('#liste');
   const zoneResume = racine.querySelector('#resume');
   const champ = racine.querySelector('#recherche');
+  if (estCave && rechercheInitiale) { champ.value = rechercheInitiale; rechercheInitiale = ''; }
 
   // Résumé : nombre de bouteilles (cave) ou de vins (souhaits).
   const totalBouteilles = elements.reduce((s, x) => s + x.ligne.quantite, 0);
@@ -79,7 +99,7 @@ async function afficher(racine, type) {
   function dessiner() {
     const mots = normaliser(champ.value).split(/\s+/).filter(Boolean);
     let visibles = elements.filter(({ vin }) => {
-      const texte = normaliser([vin.domaine, vin.cuvee, vin.appellation, vin.millesime].join(' '));
+      const texte = normaliser([vin.domaine, vin.cuvee, vin.appellation, vin.millesime, vin.region, vin.cepages].join(' '));
       return mots.every((m) => texte.includes(m));
     });
     if (estCave && filtre === 'garde') visibles = visibles.filter((x) => x.statut.phase === 'jeunesse');

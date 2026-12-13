@@ -1,5 +1,7 @@
 // Point d'entrée : navigation par hash, service worker, stockage persistant.
-import { vueCave, vueSouhaits } from './vue-liste.js';
+import { vueCave, vueSouhaits, vuePlanCave } from './vue-liste.js';
+import { vueRangement } from './vue-rangement.js';
+import { vueStats } from './vue-stats.js';
 import { vueFormulaire } from './vue-formulaire.js';
 import { vueFiche } from './vue-fiche.js';
 import { vueReglages, exportEnRetard } from './vue-reglages.js';
@@ -12,6 +14,10 @@ const racine = document.getElementById('vue');
 // Chaque route : un motif, l'onglet à mettre en avant, et la fonction qui dessine l'écran.
 const ROUTES = [
   { motif: /^\/cave$/, onglet: 'cave', vue: () => vueCave(racine) },
+  { motif: /^\/cave\/plan$/, onglet: 'cave', vue: () => vuePlanCave(racine) },
+  { motif: /^\/stats$/, onglet: 'stats', vue: () => vueStats(racine) },
+  { motif: /^\/rangement\/nouveau$/, onglet: 'reglages', vue: () => vueRangement(racine) },
+  { motif: /^\/rangement\/(\d+)$/, onglet: 'reglages', vue: (m) => vueRangement(racine, Number(m[1])) },
   { motif: /^\/souhaits$/, onglet: 'souhaits', vue: () => vueSouhaits(racine) },
   { motif: /^\/ajouter$/, onglet: 'ajouter', vue: () => vueFormulaire(racine) },
   { motif: /^\/vin\/(\d+)$/, onglet: 'cave', vue: (m) => vueFiche(racine, Number(m[1])) },

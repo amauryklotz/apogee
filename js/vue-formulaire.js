@@ -1,6 +1,6 @@
 // Écran « Ajouter un vin » (saisie manuelle) et « Modifier » (même formulaire, prérempli).
 import { db, ajouterVin, modifierVin } from './db.js';
-import { esc, html, normaliser, adressePhoto, COULEURS } from './util.js';
+import { esc, html, normaliser, adressePhoto, lirePrix, COULEURS } from './util.js';
 import { entete, selecteurQuantite, toast } from './ui.js';
 import { lireCleApi } from './prefs.js';
 import { preparerImage, lireEtiquette, messageErreur, ErreurScan } from './scan.js';
@@ -132,6 +132,9 @@ export async function vueFormulaire(racine, id = null) {
       <label class="champ"><span>Notes</span>
         <textarea name="notes" rows="3">${esc(vin.notes)}</textarea></label>
       ${modification && ligneCave ? champTexte('emplacement', 'Emplacement en cave (facultatif)', ligneCave.emplacement || '') : ''}
+      ${modification && ligneCave ? `<label class="champ"><span>Prix d'achat par bouteille (€), facultatif</span>
+        <input type="text" name="prixAchat" inputmode="decimal" autocomplete="off" placeholder="ex. 24,50"
+               value="${typeof ligneCave.prixAchat === 'number' ? String(ligneCave.prixAchat).replace('.', ',') : ''}"></label>` : ''}
 
       <p class="erreur" role="alert" id="erreur"></p>
       <div id="zone-actions" class="actions-formulaire"></div>
@@ -166,7 +169,13 @@ export async function vueFormulaire(racine, id = null) {
       const champs = valider();
       if (!champs) return;
       const emplacement = form.elements.emplacement ? form.elements.emplacement.value.trim() : undefined;
-      await modifierVin(id, champs, emplacement);
+      let prixAchat;
+      if (form.elements.prixAchat) {
+        const prix = lirePrix(form.elements.prixAchat.value);
+        if (prix.erreur) { zoneErreur.textContent = prix.erreur; form.elements.prixAchat.focus(); return; }
+        prixAchat = prix.valeur;
+      }
+      await modifierVin(id, champs, emplacement, prixAchat);
       toast('Modifications enregistrées');
       location.hash = `#/vin/${id}`;
     });
@@ -235,6 +244,8 @@ export async function vueFormulaire(racine, id = null) {
       <div class="ligne-quantite"><span>Quantité</span><span id="place-quantite"></span></div>
       <label class="champ"><span>Emplacement (facultatif)</span>
         <input type="text" name="emplacement" placeholder="ex. casier 2, étagère du haut" autocomplete="off"></label>
+      <label class="champ"><span>Prix d'achat par bouteille (€), facultatif</span>
+        <input type="text" name="prixAchat" inputmode="decimal" placeholder="ex. 24,50" autocomplete="off"></label>
       <button type="submit" class="bouton bouton-principal">Ajouter à la cave</button>
     </div>`),
     html('<button type="button" id="bouton-souhaits" class="bouton bouton-secondaire">Ajouter aux souhaits</button>')
@@ -245,7 +256,11 @@ export async function vueFormulaire(racine, id = null) {
     e.preventDefault();
     const champs = valider();
     if (!champs) return;
-    await ajouterVin({ ...champs, photo }, 'cave', { quantite: quantite.valeur, emplacement: form.elements.emplacement.value.trim() });
+    const prix = lirePrix(form.elements.prixAchat.value);
+    if (prix.erreur) { zoneErreur.textContent = prix.erreur; form.elements.prixAchat.focus(); return; }
+    await ajouterVin({ ...champs, photo }, 'cave', {
+      quantite: quantite.valeur, emplacement: form.elements.emplacement.value.trim(), prixAchat: prix.valeur
+    });
     toast('Vin ajouté à la cave');
     location.hash = '#/cave';
   });

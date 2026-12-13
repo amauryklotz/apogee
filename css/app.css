@@ -195,7 +195,7 @@ h1, h2, p { margin: 0; }
 /* ---------- Barre d'onglets ---------- */
 .onglets {
   position: fixed; left: 0; right: 0; bottom: 0; z-index: 10;
-  display: grid; grid-template-columns: 1fr 1fr 1fr 1fr; align-items: center;
+  display: grid; grid-template-columns: repeat(5, 1fr); align-items: center;
   height: calc(var(--hauteur-onglets) + env(safe-area-inset-bottom));
   padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
   background: var(--blanc); border-top: 1px solid var(--bordure);
@@ -357,3 +357,100 @@ dialog.feuille::backdrop { background: rgba(58, 13, 24, 0.45); }
 
 /* Pastille de couleur alignée sur le nom du vin quand la carte est haute */
 .carte > .pastille { align-self: flex-start; margin-top: 10px; }
+
+/* ---------- Version 1.2 : plan de cave, rangements, statistiques ---------- */
+.commutateur, .segments-couleur { grid-template-columns: repeat(2, 1fr); }
+.commutateur a {
+  min-height: 44px; display: flex; align-items: center; justify-content: center;
+  color: var(--bordeaux); font-weight: 500; text-decoration: none; border-radius: 9px;
+}
+.commutateur a[aria-current="page"] { background: var(--bordeaux); color: var(--ivoire); font-weight: 600; }
+
+.puces { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 8px; margin-bottom: 4px; }
+.puces button {
+  flex: none; min-height: 44px; padding: 0 16px; font: inherit; font-weight: 500; color: var(--bordeaux);
+  background: var(--blanc); border: 1px solid var(--bordeaux); border-radius: 999px; cursor: pointer;
+}
+.puces button[aria-pressed="true"] { background: var(--bordeaux); color: var(--ivoire); }
+.compteur-plan { font-size: 14px; color: var(--ardoise); margin-bottom: 10px; }
+.lien-inline { min-height: 44px; padding: 0; font: inherit; font-weight: 600; color: var(--bordeaux); background: none; border: 0; text-decoration: underline; cursor: pointer; }
+.bandeau-mode {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; padding: 6px 6px 6px 14px;
+  background: #FFF6E3; border: 1px solid var(--or); border-radius: 12px; font-weight: 500; font-size: 15px;
+}
+.bandeau-mode button {
+  flex: none; min-height: 44px; padding: 0 16px; font: inherit; font-weight: 600; color: var(--ivoire);
+  background: var(--bordeaux); border: 0; border-radius: 10px; cursor: pointer;
+}
+
+.plan-defile { overflow-x: auto; -webkit-overflow-scrolling: touch; padding: 6px 0 4px; }
+.etagere {
+  display: flex; flex-direction: column; gap: 6px; width: max-content; min-width: 100%; margin-bottom: 10px; padding: 8px;
+  background: var(--rose); border: 1px solid var(--bordure); border-radius: 12px;
+}
+.etagere-nom { position: sticky; left: 0; width: max-content; padding-left: 4px; font-size: 12px; font-weight: 600; color: var(--ardoise); }
+/* Les places passent à la ligne : « --colonnes » places par rangée, de gauche à droite puis de haut en bas. */
+.etagere-places { display: grid; grid-template-columns: repeat(var(--colonnes, 7), 44px); }
+.place { position: relative; width: 44px; height: 44px; padding: 0; background: none; border: 0; cursor: pointer; }
+.place::before {
+  content: ''; position: absolute; inset: 2px; box-sizing: border-box; border-radius: 50%;
+  background: var(--fond, transparent); border: 2px solid var(--bord, rgba(58, 13, 24, 0.28));
+}
+.place-vide::before { border: 2px dashed #B9A9A6; }
+.place-surlignee::before { box-shadow: 0 0 0 2px var(--ivoire), 0 0 0 5px #C9A66B; }
+.legende-plan { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 4px; }
+.legende-plan .statut { margin-top: 0; }
+
+.choix-vins { display: flex; flex-direction: column; gap: 10px; }
+.liste-vins { display: flex; flex-direction: column; gap: 6px; max-height: 40vh; overflow-y: auto; }
+.choix-vin {
+  display: flex; flex-direction: column; gap: 2px; min-height: 48px; padding: 8px 12px; text-align: left;
+  font: inherit; color: var(--lie); background: var(--blanc); border: 1px solid var(--bordure); border-radius: 12px; cursor: pointer;
+}
+.liste-simple { margin: 0; padding-left: 18px; font-size: 15px; }
+.resume-vin p:empty { display: none; }
+
+.rangements { list-style: none; margin: 0; padding: 0; }
+.rangements li { display: flex; align-items: center; gap: 8px; padding: 6px 0; border-top: 1px solid var(--rose); }
+.rangement-lien { flex: 1; min-width: 0; min-height: 48px; display: flex; flex-direction: column; justify-content: center; text-decoration: none; }
+.rangement-ordre { display: flex; gap: 6px; }
+.bouton-rond {
+  width: 44px; height: 44px; font: inherit; font-size: 20px; color: var(--bordeaux); background: var(--blanc);
+  border: 1px solid var(--bordeaux); border-radius: 50%; cursor: pointer;
+}
+.bouton-rond:disabled { opacity: .35; cursor: default; }
+.catalogue { display: flex; flex-direction: column; gap: 12px; padding: 14px; background: var(--blanc); border: 1px solid var(--bordure); border-radius: var(--rayon); }
+.info-modele { display: flex; flex-direction: column; gap: 2px; font-size: 14px; }
+.info-modele a { color: var(--bordeaux); font-weight: 500; }
+.perso { display: flex; flex-direction: column; gap: 8px; }
+.perso-ligne { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.perso-nom {
+  flex: 1; min-width: 0; min-height: 48px; padding: 8px 12px; font: inherit; font-size: 16px; color: var(--lie);
+  background: var(--blanc); border: 1px solid var(--bordure); border-radius: 12px;
+}
+
+.emplacements { list-style: none; margin: 0; padding: 0; }
+.ligne-emplacement {
+  width: 100%; min-height: 48px; padding: 0; text-align: left; font: inherit; color: var(--bordeaux);
+  background: none; border: 0; border-top: 1px solid var(--rose); cursor: pointer; text-decoration: underline;
+}
+
+.tuiles { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.tuile { display: flex; flex-direction: column; gap: 2px; padding: 12px 14px; background: var(--blanc); border: 1px solid var(--bordure); border-radius: var(--rayon); }
+.tuile:nth-child(5) { grid-column: 1 / -1; }
+.tuile-libelle { font-size: 13px; color: var(--ardoise); }
+.tuile-valeur { font-family: var(--police-titre); font-size: 28px; line-height: 1.1; color: var(--bordeaux); }
+.barres { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.barre {
+  display: grid; grid-template-columns: 1fr auto; gap: 2px 10px; width: 100%; min-height: 44px; padding: 6px 0;
+  font: inherit; text-align: left; color: var(--lie); background: none; border: 0; align-items: center;
+}
+.barre-lien { cursor: pointer; }
+.barre-lien:active { background: var(--rose); }
+.barre-libelle { font-weight: 500; overflow-wrap: anywhere; }
+.barre-valeur { font-size: 13px; color: var(--ardoise); text-align: right; }
+.barre-piste { grid-column: 1 / -1; display: block; height: 8px; background: var(--rose); border-radius: 4px; overflow: hidden; }
+.barre-piste i { display: block; height: 100%; border-radius: 4px; }
+
+/* Lien dans une phrase, avec une cible tactile de 44 px de haut */
+.lien-cible { display: inline-flex; align-items: center; min-height: 44px; min-width: 44px; padding: 0 4px; }

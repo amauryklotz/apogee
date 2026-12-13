@@ -13,7 +13,14 @@ db.version(1).stores({
   consommations: '++id, vinId, date'
 });
 
-const TABLES = ['vins', 'cave', 'souhaits', 'fenetres', 'consommations'];
+// Version 2 : plan de cave (rangements, positions). Les champs prixAchat (cave) et prixMarche (vins)
+// ne sont pas indexés : les données de la version 1 restent telles quelles.
+db.version(2).stores({
+  rangements: '++id, ordre',
+  positions: '++id, rangementId, vinId, [rangementId+etagere+place]'
+});
+
+const TABLES = ['vins', 'cave', 'souhaits', 'fenetres', 'consommations', 'rangements', 'positions'];
 const maintenant = () => new Date().toISOString();
 
 /* ---------- Lecture ---------- */
@@ -46,13 +53,13 @@ export async function lireFiche(id) {
 // Ajoute un vin, et le range tout de suite en cave ou dans les souhaits.
 // champs.photo : miniature (Blob) facultative, issue du scan.
 // destination : 'cave' (avec quantite et emplacement) ou 'souhaits'.
-export async function ajouterVin(champs, destination, { quantite = 1, emplacement = '' } = {}) {
+export async function ajouterVin(champs, destination, { quantite = 1, emplacement = '', prixAchat = null } = {}) {
   return db.transaction('rw', db.vins, db.cave, db.souhaits, async () => {
     const vinId = await db.vins.add({
       ...champs, photo: champs.photo || null, createdAt: maintenant(), updatedAt: maintenant()
     });
     if (destination === 'cave') {
-      await db.cave.add({ vinId, quantite, emplacement, dateAjout: maintenant() });
+      await db.cave.add({ vinId, quantite, emplacement, prixAchat, dateAjout: maintenant() });
     } else {
       await db.souhaits.add({ vinId, dateAjout: maintenant(), note: '' });
     }
@@ -61,11 +68,15 @@ export async function ajouterVin(champs, destination, { quantite = 1, emplacemen
 }
 
 // Modifie les champs d'un vin (et l'emplacement s'il est en cave).
-export async function modifierVin(id, champs, emplacement) {
+// prixAchat : undefined = inchangé, null = effacé, nombre = nouveau prix par bouteille.
+export async function modifierVin(id, champs, emplacement, prixAchat) {
   await db.transaction('rw', db.vins, db.cave, async () => {
     await db.vins.update(id, { ...champs, updatedAt: maintenant() });
     if (emplacement !== undefined) {
       await db.cave.where('vinId').equals(id).modify({ emplacement });
+    }
+    if (prixAchat !== undefined) {
+      await db.cave.where('vinId').equals(id).modify({ prixAchat });
     }
   });
 }
@@ -93,25 +104,41 @@ export async function ajouterBouteille(vinId) {
 }
 
 // Boit une bouteille : enregistre la consommation, décrémente, sort de la cave à 0.
-export async function boireBouteille(vinId, note = '') {
-  await db.transaction('rw', db.cave, db.consommations, async () => {
+// Plan de cave : s'il y a alors plus de positions que de bouteilles, on retire une position
+// (positionId si on la connaît, sinon la première). À 0, toutes les positions sont retirées.
+export async function boireBouteille(vinId, note = '', { positionId = null } = {}) {
+  await db.transaction('rw', db.cave, db.consommations, db.positions, async () => {
     const ligne = await db.cave.where('vinId').equals(vinId).first();
     if (!ligne) return;
     await db.consommations.add({ vinId, date: maintenant(), note });
-    if (ligne.quantite <= 1) await db.cave.delete(ligne.id);
-    else await db.cave.update(ligne.id, { quantite: ligne.quantite - 1 });
+    if (ligne.quantite <= 1) {
+      await db.cave.delete(ligne.id);
+      await db.positions.where('vinId').equals(vinId).delete();
+      return;
+    }
+    const quantite = ligne.quantite - 1;
+    await db.cave.update(ligne.id, { quantite });
+    const positions = await db.positions.where('vinId').equals(vinId).sortBy('id');
+    if (positions.length > quantite) {
+      const choisie = positions.find((p) => p.id === positionId) || positions[0];
+      await db.positions.delete(choisie.id);
+    }
   });
 }
 
 // Supprime un vin et tout ce qui s'y rattache.
 export async function supprimerVin(id) {
-  await db.transaction('rw', db.vins, db.cave, db.souhaits, db.fenetres, db.consommations, async () => {
+  await db.transaction('rw', db.vins, db.cave, db.souhaits, db.fenetres, db.consommations, db.positions, async () => {
     await Promise.all([
-      db.cave, db.souhaits, db.fenetres, db.consommations
+      db.cave, db.souhaits, db.fenetres, db.consommations, db.positions
     ].map((t) => t.where('vinId').equals(id).delete()));
     await db.vins.delete(id);
   });
 }
+
+/* ---------- Prix du marché ---------- */
+
+export const enregistrerPrixMarche = (vinId, prixMarche) => db.vins.update(vinId, { prixMarche, updatedAt: maintenant() });
 
 /* ---------- Fenêtres sourcées ---------- */
 
@@ -151,7 +178,7 @@ function dataUrlVersBlob(dataUrl) {
   return new Blob([octets], { type: m[1] || 'image/jpeg' });
 }
 
-// Format 2 : photos en data URL, réglages non secrets. La clé API n'est jamais exportée.
+// Format 3 : photos en data URL, réglages non secrets, rangements, positions, prix. La clé API n'est jamais exportée.
 export async function construireExport() {
   const data = {};
   for (const nom of TABLES) data[nom] = await db[nom].toArray();
@@ -159,7 +186,7 @@ export async function construireExport() {
     photo instanceof Blob ? { ...vin, photoDataUrl: await blobVersDataUrl(photo) } : vin
   )));
   return {
-    app: 'apogee', format: 2, exportedAt: maintenant(),
+    app: 'apogee', format: 3, exportedAt: maintenant(),
     reglages: { conservation: lireConservation() }, data
   };
 }
@@ -169,11 +196,13 @@ export function verifierSauvegarde(obj) {
   if (!obj || typeof obj !== 'object' || obj.app !== 'apogee') {
     return "Ce fichier n'est pas une sauvegarde Apogée.";
   }
-  if (obj.format !== 1 && obj.format !== 2) {
+  if (![1, 2, 3].includes(obj.format)) {
     return `Format de sauvegarde non pris en charge (${obj.format}). Mettez l'app à jour.`;
   }
   if (!obj.data || typeof obj.data !== 'object') return 'La sauvegarde est vide ou abîmée.';
   for (const nom of TABLES) {
+    // Les listes rangements et positions n'existent qu'à partir du format 3.
+    if (obj.data[nom] === undefined && (nom === 'rangements' || nom === 'positions') && obj.format < 3) continue;
     const lignes = obj.data[nom];
     if (!Array.isArray(lignes)) return `Il manque la liste « ${nom} » dans la sauvegarde.`;
     if (lignes.some((l) => !l || typeof l !== 'object' || Array.isArray(l))) {
@@ -181,18 +210,22 @@ export function verifierSauvegarde(obj) {
     }
   }
   const idsVins = new Set(obj.data.vins.map((v) => v.id));
-  const orphelin = ['cave', 'souhaits', 'fenetres', 'consommations']
-    .some((nom) => obj.data[nom].some((l) => !idsVins.has(l.vinId)));
+  const orphelin = ['cave', 'souhaits', 'fenetres', 'consommations', 'positions']
+    .some((nom) => (obj.data[nom] || []).some((l) => !idsVins.has(l.vinId)));
   if (orphelin) return 'La sauvegarde est incohérente (des lignes pointent vers des vins inconnus).';
+  const idsRangements = new Set((obj.data.rangements || []).map((r) => r.id));
+  if ((obj.data.positions || []).some((p) => !idsRangements.has(p.rangementId))) {
+    return 'La sauvegarde est incohérente (des positions pointent vers des rangements inconnus).';
+  }
   return null;
 }
 
 // Remplace toutes les données par celles de la sauvegarde, en une seule transaction.
 export async function importerSauvegarde(obj) {
-  await db.transaction('rw', db.vins, db.cave, db.souhaits, db.fenetres, db.consommations, async () => {
+  await db.transaction('rw', TABLES.map((nom) => db[nom]), async () => {
     for (const nom of TABLES) {
       await db[nom].clear();
-      let lignes = obj.data[nom];
+      let lignes = obj.data[nom] || [];
       if (nom === 'vins') {
         // Les data URL redeviennent des Blob.
         lignes = lignes.map(({ photoDataUrl, ...vin }) => (

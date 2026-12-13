@@ -37,7 +37,7 @@ export function dateDuJour() {
 // Les couleurs de vin et leur pastille.
 export const COULEURS = ['Rouge', 'Blanc', 'Rosé', 'Effervescent', 'Moelleux / liquoreux', 'Autre'];
 
-const PASTILLES = {
+export const PASTILLES = {
   'Rouge': '#6B1A2B',
   'Blanc': '#E9DFC6',
   'Rosé': '#E8B4B0',
@@ -80,3 +80,32 @@ export function libererPhotos() {
   adressesPhotos.forEach((u) => URL.revokeObjectURL(u));
   adressesPhotos = [];
 }
+
+// Prix saisi par l'utilisateur : « 12,5 » ou « 12.50 ». Renvoie { valeur } (null si vide) ou { erreur }.
+export function lirePrix(texte) {
+  const t = String(texte ?? '').trim().replace(/\s/g, '').replace('€', '').replace(',', '.');
+  if (t === '') return { valeur: null };
+  if (!/^\d+(\.\d{1,2})?$/.test(t)) return { erreur: 'Le prix doit être un nombre positif, par exemple 12,50.' };
+  return { valeur: Number(t) };
+}
+
+// Montant en euros au format français : « 1 234,50 € ».
+export function formaterEuros(montant, devise = 'EUR') {
+  try {
+    const entier = Number.isInteger(montant);
+    return new Intl.NumberFormat('fr-FR', {
+      style: 'currency', currency: devise, minimumFractionDigits: entier ? 0 : 2, maximumFractionDigits: 2
+    }).format(montant);
+  } catch {
+    return `${montant} ${devise}`;
+  }
+}
+
+// Couleurs des statuts (comme les pastilles de statut), pour le plan de cave.
+export const COULEURS_STATUT = {
+  jeunesse: { fond: '#FFFFFF', bordure: '#6B1A2B' },
+  maturite: { fond: '#F1E4E2', bordure: '#D9C2BF' },
+  apogee: { fond: '#C9A66B', bordure: '#A8854A' },
+  declin: { fond: '#6B1A2B', bordure: '#6B1A2B' },
+  passe: { fond: '#EDE8E7', bordure: '#C9BFBE' }
+};

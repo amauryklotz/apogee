@@ -11,10 +11,13 @@ const TAILLE_MINIATURE = 480; // plus grand côté de la miniature gardée
 
 // Erreur « attendue » avec un type, pour afficher un message clair.
 export class ErreurScan extends Error {
-  constructor(type, statut = null) {
+  constructor(type, statut = null, detail = '') {
     super(type);
-    this.type = type; // 'cle' | 'hors-ligne' | 'reseau' | 'invalide' | 'occupe' | 'http' | 'illisible' | 'image'
+    // 'cle' | 'hors-ligne' | 'reseau' | 'invalide' | 'occupe' | 'http' | 'illisible' | 'image'
+    // | 'recherche-web' | 'prix-introuvable' | 'annule'
+    this.type = type;
     this.statut = statut;
+    this.detail = detail; // message renvoyé par l'API pour un 400 (jamais la clé)
   }
 }
 
@@ -27,6 +30,9 @@ export function messageErreur(erreur) {
     case 'occupe': return 'Service occupé, réessayez';
     case 'illisible': return 'Étiquette non reconnue';
     case 'image': return "Cette image n'a pas pu être lue. Essayez une autre photo.";
+    case 'recherche-web': return 'La recherche web est désactivée dans la console Anthropic (Settings > Privacy / Web search)';
+    case 'prix-introuvable': return 'Aucun prix fiable trouvé pour ce millésime';
+    case 'annule': return 'Annulé';
     case 'http': return `Le service a répondu avec une erreur (code ${erreur.statut}).`;
     default: return 'Une erreur est survenue pendant le scan.';
   }
@@ -93,7 +99,8 @@ export async function preparerImage(fichier) {
 
 /* ---------- Appel à l'API ---------- */
 
-async function appeler(cle, corps) {
+// signal : AbortSignal facultatif (pour annuler un lot de recherches de prix).
+export async function appeler(cle, corps, signal) {
   if (!navigator.onLine) throw new ErreurScan('hors-ligne');
   let reponse;
   try {
@@ -105,18 +112,25 @@ async function appeler(cle, corps) {
         'content-type': 'application/json',
         'anthropic-dangerous-direct-browser-access': 'true'
       },
-      body: JSON.stringify(corps)
+      body: JSON.stringify(corps),
+      signal
     });
   } catch {
-    throw new ErreurScan('reseau');
+    throw new ErreurScan(signal && signal.aborted ? 'annule' : 'reseau');
   }
   if (reponse.status === 401) throw new ErreurScan('invalide', 401);
   if (reponse.status === 429 || reponse.status === 529) throw new ErreurScan('occupe', reponse.status);
-  if (!reponse.ok) throw new ErreurScan('http', reponse.status);
+  if (!reponse.ok) {
+    let detail = '';
+    if (reponse.status === 400) {
+      try { detail = String((await reponse.json()).error.message || ''); } catch { /* corps illisible */ }
+    }
+    throw new ErreurScan('http', reponse.status, detail);
+  }
   try {
     return await reponse.json();
   } catch {
-    throw new ErreurScan('illisible');
+    throw new ErreurScan(signal && signal.aborted ? 'annule' : 'illisible');
   }
 }
 
