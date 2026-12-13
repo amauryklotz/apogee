@@ -363,7 +363,7 @@ dialog.feuille::backdrop { background: rgba(58, 13, 24, 0.45); }
 .carte > .pastille { align-self: flex-start; margin-top: 10px; }
 
 /* ---------- Version 1.2 : plan de cave, rangements, statistiques ---------- */
-.commutateur, .segments-couleur { grid-template-columns: repeat(2, 1fr); }
+.commutateur, .segments-couleur, .segments-cote { grid-template-columns: repeat(2, 1fr); }
 .commutateur a {
   min-height: 44px; display: flex; align-items: center; justify-content: center;
   color: var(--bordeaux); font-weight: 500; text-decoration: none; border-radius: 9px;
@@ -427,7 +427,7 @@ dialog.feuille::backdrop { background: rgba(58, 13, 24, 0.45); }
 .info-modele { display: flex; flex-direction: column; gap: 2px; font-size: 14px; }
 .info-modele a { color: var(--bordeaux); font-weight: 500; }
 .perso { display: flex; flex-direction: column; gap: 8px; }
-.perso-ligne { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.perso-ligne { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
 .perso-nom {
   flex: 1; min-width: 0; min-height: 48px; padding: 8px 12px; font: inherit; font-size: 16px; color: var(--lie);
   background: var(--blanc); border: 1px solid var(--bordure); border-radius: 12px;
@@ -465,3 +465,24 @@ dialog.feuille::backdrop { background: rgba(58, 13, 24, 0.45); }
 .bandeau-completion { position: fixed; left: 50%; bottom: calc(84px + env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 20;
   padding: 6px 14px; font-size: 13px; color: var(--ardoise); background: var(--ivoire); border: 1px solid var(--bordure); border-radius: 999px; box-shadow: 0 1px 4px rgba(0,0,0,.12); pointer-events: none; }
 .mention-deduit { display: inline-block; padding: 0 6px; font-size: 12px; color: #4F5B69; background: #F1F3F6; border: 1px dashed #6B7785; border-radius: 6px; }
+
+/* Réglages : sous-titres dans la carte « Ma cave » */
+.sous-titre { margin: 14px 0 6px; font-size: 15px; font-weight: 600; color: var(--bordeaux); }
+#section-ma-cave .sous-titre:first-of-type { margin-top: 4px; }
+#section-conservation { margin-top: 18px; }
+
+/* Plan en tête-bêche : couches de haut en bas, grands cercles (côté actif) et petits cercles (côté opposé) */
+.etagere-tb { min-width: max(100%, var(--largeur, 0px)); }
+.etagere-couches { display: flex; flex-direction: column; align-items: center; }
+.couche { display: flex; align-items: center; height: var(--cell, 44px); transform: translateX(calc(var(--decalage, 0px) / -2)); }
+.couche-decalee { transform: translateX(calc(var(--decalage, 0px) / 2)); }
+.couche .place { flex: none; }
+.place-petit { position: relative; flex: none; width: var(--cell-p, 28px); height: var(--cell, 44px); opacity: .55; cursor: pointer; }
+.place-petit::before { content: ''; position: absolute; left: 50%; top: 50%; width: var(--d-p, 24px); height: var(--d-p, 24px); transform: translate(-50%, -50%); box-sizing: border-box; border-radius: 50%; }
+.place-petit-vide::before { border: 1.5px dashed #B9AEAA; }
+.place-petit-occupee::before { background: var(--fond, var(--bordeaux)); border: 1.5px solid rgba(0, 0, 0, .25); }
+.segments-cote { margin-top: 8px; }
+.perso-etiquette { font-size: 12px; margin-left: 4px; }
+.bandeau-projection { margin: 8px 0; padding: 10px 12px; background: #FFF8E6; border: 1px solid var(--or); border-radius: 12px; }
+.bandeau-projection p { margin: 0 0 8px; font-size: 14px; }
+.bandeau-projection .actions { display: flex; gap: 8px; flex-wrap: wrap; }

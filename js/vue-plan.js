@@ -3,10 +3,12 @@ import { boireBouteille } from './db.js';
 import { caveAvecStatuts } from './statuts.js';
 import {
   listerRangements, listerPositions, bouteillesNonPlacees, placerBouteille, deplacerBouteille,
-  retirerPosition, nomEtagere, totalPlaces, facadeDe
+  retirerPosition, nomEtagere, totalPlaces, facadeDe, estTeteBeche, infoPlace, comptesCulsCols,
+  positionsHorsLimites, modifierRangement, etageresDuModele
 } from './rangements.js';
+import { MODELES_CAVES } from './modeles-caves.js';
 import { esc, html, normaliser, pastilleStatut, PASTILLES, COULEURS_STATUT, pluriel } from './util.js';
-import { feuille, toast } from './ui.js';
+import { feuille, toast, confirmer } from './ui.js';
 
 // État du plan, gardé tant que l'app est ouverte.
 const etat = { rangementId: null, couleur: 'vin', mode: null, surligne: null };
@@ -19,6 +21,13 @@ export function ouvrirPlan(demande) {
 }
 
 const nomVin = (vin) => vin.domaine || vin.cuvee || '';
+
+// Côté affiché en tête-bêche (« culs » ou « cols »), mémorisé par rangement.
+const cleCote = (id) => `apogee-cote-${id}`;
+const lireCote = (id) => (localStorage.getItem(cleCote(id)) === 'cols' ? 'cols' : 'culs');
+const cleProjection = (id) => `apogee-projection-masquee-${id}`;
+// Modèle du catalogue dont la disposition tête-bêche a été mesurée (Liebherr WK 201-21).
+const modeleProjete = () => MODELES_CAVES.find((m) => m.modele.includes('WK 201-21') && m.disposition === 'tetebeche');
 
 export async function vuePlan(zone) {
   // Entrée sur l'écran : on applique la demande éventuelle, sinon on repart de zéro.
@@ -54,16 +63,37 @@ async function dessiner(zone) {
   const nonPlacees = await bouteillesNonPlacees(elements, positions);
   const nbNonPlacees = nonPlacees.reduce((s, x) => s + x.nonPlacees, 0);
   const places = totalPlaces(rangement);
-  // Largeur fixe : « facade » bouteilles de front sur toutes les étagères. Les cercles sont dimensionnés pour
-  // remplir la largeur (36 à 56 px) ; en dessous de 36 px, le plan défile horizontalement.
-  const colonnes = facadeDe(rangement);
-  const largeurUtile = zone.clientWidth - 18; // marges intérieures et bordure d'une étagère
-  const pas = Math.floor((largeurUtile > 0 ? largeurUtile : 322) / colonnes);
-  const diametre = Math.min(56, Math.max(36, pas - 4));
-  const cellule = diametre + 4;
-  const styleCadre = `--facade:${colonnes};--cell:${cellule}px;--d:${diametre}px`;
-  // Rangées égales : P places, au plus « facade » par rangée (10 places, facade 7 : 5 + 5).
-  const colonnesDe = (P) => Math.ceil(P / Math.ceil(P / colonnes));
+  const tb = estTeteBeche(rangement);
+  const cote = lireCote(rangement.id);
+  const largeurUtile = (zone.clientWidth > 0 ? zone.clientWidth : 340) - 18; // marges intérieures et bordure d'une étagère
+  let styleCadre; let colonnesDe;
+  const RATIO_PETIT = 0.6;
+  let decalage = 0; let largeurTb = 0;
+  if (tb) {
+    // Cercle actif de 36 à 44 px ; on prend le plus grand qui tient (en comptant le cas le plus large : côté culs).
+    const maxPar = Math.max(...rangement.etageres.map((e) => e.parCouche));
+    const plusieursCouches = rangement.etageres.some((e) => e.couches > 1);
+    const largeurLigne = (d) => {
+      const dp = Math.round(d * RATIO_PETIT);
+      return Math.ceil(maxPar / 2) * (d + 4) + Math.floor(maxPar / 2) * (dp + 4) + (plusieursCouches ? Math.round((d + dp + 8) / 4) : 0);
+    };
+    let d = 44;
+    while (d > 36 && largeurLigne(d) > largeurUtile) d--;
+    const dp = Math.round(d * RATIO_PETIT);
+    decalage = plusieursCouches ? Math.round((d + dp + 8) / 4) : 0;
+    largeurTb = largeurLigne(d) + 18;
+    styleCadre = `--cell:${d + 4}px;--d:${d}px;--cell-p:${dp + 4}px;--d-p:${dp}px;--decalage:${decalage}px;--largeur:${largeurTb}px`;
+  } else {
+    // Largeur fixe : « facade » bouteilles de front sur toutes les étagères. Les cercles sont dimensionnés pour
+    // remplir la largeur (36 à 56 px) ; en dessous de 36 px, le plan défile horizontalement.
+    const colonnes = facadeDe(rangement);
+    const pas = Math.floor(largeurUtile / colonnes);
+    const diametre = Math.min(56, Math.max(36, pas - 4));
+    styleCadre = `--facade:${colonnes};--cell:${diametre + 4}px;--d:${diametre}px`;
+    // Rangées égales : P places, au plus « facade » par rangée (10 places, facade 7 : 5 + 5).
+    colonnesDe = (P) => Math.ceil(P / Math.ceil(P / colonnes));
+  }
+  const compteurTb = tb ? comptesCulsCols(rangement) : null;
 
   // Bandeau de mode (placement ou déplacement).
   let bandeau = '';
@@ -78,33 +108,72 @@ async function dessiner(zone) {
       <button type="button" data-action="fin-mode">Terminé</button></div>`;
   }
 
-  const lignes = rangement.etageres.map((etagere, e) => {
-    const cases = Array.from({ length: etagere.places }, (_, p) => {
-      const pos = parCase.get(`${e}:${p}`);
-      const emplacement = `${nomEtagere(rangement, e)}, place ${p + 1}`;
-      if (!pos) {
-        return `<button type="button" class="place place-vide" data-e="${e}" data-p="${p}" aria-label="${esc(emplacement)} : vide"></button>`;
-      }
-      const x = parVin.get(pos.vinId);
-      const vin = x ? x.vin : {};
-      let style;
-      if (etat.couleur === 'statut' && x) {
-        const c = COULEURS_STATUT[x.statut.phase];
-        style = `--fond:${c.fond};--bord:${c.bordure}`;
-      } else {
-        style = `--fond:${PASTILLES[vin.couleur] || PASTILLES.Autre}`;
-      }
-      const surligne = etat.surligne === pos.vinId ? ' place-surlignee' : '';
-      return `<button type="button" class="place place-occupee${surligne}" style="${style}" data-e="${e}" data-p="${p}" data-pos="${pos.id}"
+  // Style (couleur du vin ou statut) d'une place occupée.
+  const styleOccupee = (vin, x) => {
+    if (etat.couleur === 'statut' && x) {
+      const c = COULEURS_STATUT[x.statut.phase];
+      return `--fond:${c.fond};--bord:${c.bordure}`;
+    }
+    return `--fond:${PASTILLES[vin.couleur] || PASTILLES.Autre}`;
+  };
+
+  // Grand cercle : bouton interactif (grille simple, ou côté actif en tête-bêche).
+  const caseGrande = (e, p, extra = '') => {
+    const pos = parCase.get(`${e}:${p}`);
+    let emplacement = `${nomEtagere(rangement, e)}, place ${p + 1}`;
+    if (tb) { const inf = infoPlace(rangement.etageres[e], p); emplacement += `, couche ${inf.couche + 1}, ${inf.orientation}`; }
+    if (!pos) {
+      return `<button type="button" class="place place-vide${extra}" data-e="${e}" data-p="${p}" aria-label="${esc(emplacement)} : vide"></button>`;
+    }
+    const x = parVin.get(pos.vinId);
+    const vin = x ? x.vin : {};
+    const surligne = etat.surligne === pos.vinId ? ' place-surlignee' : '';
+    return `<button type="button" class="place place-occupee${surligne}${extra}" style="${styleOccupee(vin, x)}" data-e="${e}" data-p="${p}" data-pos="${pos.id}"
         aria-label="${esc(emplacement)} : ${esc(nomVin(vin))} ${vin.millesime || ''}"></button>`;
-    }).join('');
-    return `<div class="etagere" style="${styleCadre}"><p class="etagere-nom">${esc(nomEtagere(rangement, e))}</p><div class="etagere-places" style="--colonnes:${colonnesDe(rangement.etageres[e].places)}">${cases}</div></div>`;
+  };
+  // Petit cercle (côté opposé) : pas un bouton ; le toucher bascule simplement de côté.
+  const casePetite = (e, p) => {
+    const pos = parCase.get(`${e}:${p}`);
+    const x = pos ? parVin.get(pos.vinId) : null;
+    const style = pos ? ` style="${styleOccupee(x ? x.vin : {}, x)}"` : '';
+    return `<span class="place-petit ${pos ? 'place-petit-occupee' : 'place-petit-vide'}" data-bascule="1" data-e="${e}" data-p="${p}"${style}></span>`;
+  };
+
+  const lignes = rangement.etageres.map((etagere, e) => {
+    let contenu;
+    if (tb) {
+      // Couches de haut en bas : la couche du dessus est dessinée au-dessus.
+      const couches = [];
+      for (let c = etagere.couches - 1; c >= 0; c--) {
+        const cases = Array.from({ length: etagere.parCouche }, (_, i) => {
+          const p = c * etagere.parCouche + i;
+          const actif = (i % 2 === 0) === (cote === 'culs');
+          return actif ? caseGrande(e, p) : casePetite(e, p);
+        }).join('');
+        couches.push(`<div class="couche${c % 2 === 1 ? ' couche-decalee' : ''}" data-couche="${c}">${cases}</div>`);
+      }
+      contenu = `<div class="etagere-couches">${couches.join('')}</div>`;
+    } else {
+      const cases = Array.from({ length: etagere.places }, (_, p) => caseGrande(e, p)).join('');
+      contenu = `<div class="etagere-places" style="--colonnes:${colonnesDe(etagere.places)}">${cases}</div>`;
+    }
+    return `<div class="etagere${tb ? ' etagere-tb' : ''}" style="${styleCadre}"><p class="etagere-nom">${esc(nomEtagere(rangement, e))}</p>${contenu}</div>`;
   }).join('');
+
+  // Bandeau de projection : proposé pour un rangement WK 201 encore en grille simple.
+  const projete = modeleProjete();
+  const proposerProjection = !tb && projete && !localStorage.getItem(cleProjection(rangement.id))
+    && (/WK 201/i.test(rangement.nom) || /WK 201-21/i.test(rangement.modeleOrigine || ''));
+  const bandeauProjection = proposerProjection
+    ? `<div class="bandeau-projection" role="status"><p>Appliquer la disposition tête-bêche mesurée (${projete.parCouche / 2} + ${projete.parCouche / 2} par couche, ${projete.couches} couches)</p>
+        <div class="actions"><button type="button" class="bouton bouton-principal" data-action="projection-appliquer">Appliquer</button>
+        <button type="button" class="bouton bouton-secondaire" data-action="projection-masquer">Masquer</button></div></div>`
+    : '';
 
   zone.innerHTML = `
     ${rangements.length > 1 ? `<div class="puces" role="group" aria-label="Rangement affiché">
       ${rangements.map((r) => `<button type="button" data-rangement="${r.id}" aria-pressed="${r.id === rangement.id}">${esc(r.nom)}</button>`).join('')}</div>` : ''}
-    <p class="compteur-plan" id="compteur-plan">${rangements.length === 1 ? `<strong>${esc(rangement.nom)}</strong> · ` : ''}${places} places · ${positionsRangement.length} occupées ·
+    <p class="compteur-plan" id="compteur-plan">${rangements.length === 1 ? `<strong>${esc(rangement.nom)}</strong> · ` : ''}${places} places${tb ? ` (${compteurTb.culs} culs · ${compteurTb.cols} cols)` : ''} · ${positionsRangement.length} occupées ·
       ${nbNonPlacees > 0
         ? `<button type="button" class="lien-inline" data-action="non-placees">${pluriel(nbNonPlacees, 'bouteille non placée', 'bouteilles non placées')}</button>`
         : '0 bouteille non placée'}</p>
@@ -112,19 +181,31 @@ async function dessiner(zone) {
       <button type="button" data-couleur="vin" aria-pressed="${etat.couleur === 'vin'}">Couleur du vin</button>
       <button type="button" data-couleur="statut" aria-pressed="${etat.couleur === 'statut'}">Statut</button>
     </div>
+    ${tb ? `<div class="segments segments-cote" role="group" aria-label="Côté affiché">
+      <button type="button" data-cote="culs" aria-pressed="${cote === 'culs'}">Côté culs</button>
+      <button type="button" data-cote="cols" aria-pressed="${cote === 'cols'}">Côté cols</button>
+    </div>` : ''}
+    ${bandeauProjection}
     ${bandeau}
     <div class="plan-defile" id="plan-defile">${lignes}</div>
     <p class="secondaire legende-plan">${etat.couleur === 'statut'
       ? ['jeunesse', 'maturite', 'apogee', 'declin', 'passe'].map((ph) => pastilleStatut(ph, { jeunesse: 'En garde', maturite: 'Prêt à boire', apogee: 'À son apogée', declin: 'À boire vite', passe: 'Passé' }[ph])).join(' ')
-      : 'Touchez une place pour voir la bouteille. Cercle en pointillés : place libre.'}</p>`;
+      : (tb ? `Grands cercles : côté ${cote}. Petits cercles : côté opposé, touchez-en un pour changer de côté. Pointillés : place libre.` : 'Touchez une place pour voir la bouteille. Cercle en pointillés : place libre.')}</p>`;
 
   const redessiner = () => dessiner(zone);
 
   zone.onclick = async (e) => {
+    if (e.target.closest('[data-bascule]')) { // petit cercle : change de côté
+      localStorage.setItem(cleCote(rangement.id), cote === 'culs' ? 'cols' : 'culs');
+      return redessiner();
+    }
     const bouton = e.target.closest('button');
     if (!bouton || !zone.contains(bouton)) return;
     if (bouton.dataset.rangement) { etat.rangementId = Number(bouton.dataset.rangement); return redessiner(); }
     if (bouton.dataset.couleur) { etat.couleur = bouton.dataset.couleur; return redessiner(); }
+    if (bouton.dataset.cote) { localStorage.setItem(cleCote(rangement.id), bouton.dataset.cote); return redessiner(); }
+    if (bouton.dataset.action === 'projection-masquer') { localStorage.setItem(cleProjection(rangement.id), '1'); return redessiner(); }
+    if (bouton.dataset.action === 'projection-appliquer') { await appliquerProjection(rangement); return redessiner(); }
     if (bouton.dataset.action === 'fin-mode') { etat.mode = null; return redessiner(); }
     if (bouton.dataset.action === 'non-placees') {
       const choix = await choisirVin({ titre: 'Bouteilles à placer', liste: nonPlacees });
@@ -233,4 +314,25 @@ async function toucherPlace({ e, p, position, rangement, parVin, positions, nonP
     toast('Bonne dégustation !');
     return redessiner();
   }
+}
+
+// Applique la disposition tête-bêche projetée du catalogue à un rangement en grille (après confirmation).
+async function appliquerProjection(rangement) {
+  const modele = modeleProjete();
+  const generees = etageresDuModele(modele).etageres;
+  const etageres = generees.map((e, i) => ({ ...e, nom: (rangement.etageres[i] && rangement.etageres[i].nom) || '' }));
+  const hors = await positionsHorsLimites(rangement.id, etageres);
+  const total = etageres.reduce((s, e) => s + e.places, 0);
+  const ok = await confirmer({
+    titre: 'Appliquer la disposition tête-bêche ?',
+    message: `${etageres.length} étagères de ${modele.couches} couches de ${modele.parCouche} bouteilles (${total} places). `
+      + (hors.length ? `${pluriel(hors.length, 'bouteille deviendrait non placée', 'bouteilles deviendraient non placées')}.` : 'Aucune bouteille ne serait déplacée.'),
+    libelleOk: 'Appliquer'
+  });
+  if (!ok) return;
+  await modifierRangement(rangement.id, {
+    nom: rangement.nom, type: rangement.type, etageres, facade: undefined, disposition: 'tetebeche',
+    modeleOrigine: rangement.modeleOrigine || `${modele.marque} ${modele.modele}`
+  });
+  toast('Disposition tête-bêche appliquée');
 }

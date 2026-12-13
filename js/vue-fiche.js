@@ -1,12 +1,13 @@
 // Écran « Fiche vin ».
 import {
   lireFiche, boireBouteille, ajouterBouteille, mettreEnCave, mettreAuxSouhaits, supprimerVin,
-  ajouterFenetre, supprimerFenetre, definirReference, enregistrerPrixMarche
+  ajouterFenetre, supprimerFenetre, definirReference, enregistrerPrixMarche, db
 } from './db.js';
 import { esc, html, pastille, pastilleStatut, adressePhoto, formaterDate, dateDuJour, pluriel, formaterEuros } from './util.js';
 import { positionsDuVin, listerRangements, nomEtagere } from './rangements.js';
 import { ouvrirPlan } from './vue-plan.js';
 import { estimerPrix } from './prix.js';
+import { completerVin } from './completion.js';
 import { lireCleApi } from './prefs.js';
 import { messageErreur, ErreurScan } from './scan.js';
 import { entete, feuille, confirmer, selecteurQuantite, toast } from './ui.js';
@@ -177,9 +178,10 @@ export async function vueFiche(racine, id) {
         ${marche.remarques ? `<p class="secondaire">${esc(marche.remarques)}</p>` : ''}` : ''}
       <p class="erreur" id="erreur-prix" role="alert"></p>
       <a href="#/reglages" class="lien-discret" id="lien-cle" hidden>Ouvrir les Réglages</a>
-      <p class="scan-chargement" id="prix-chargement" role="status" hidden><i class="spinner" aria-hidden="true"></i> Recherche du prix en cours…</p>
-      <button type="button" class="bouton bouton-secondaire" data-action="estimer-prix">${marche ? 'Actualiser' : 'Estimer le prix du marché'}</button>
-      <p class="secondaire">Estimation indicative, issue d'une recherche web (facturée sur votre compte Anthropic).</p>
+      <p class="scan-chargement" id="prix-chargement" role="status" hidden><i class="spinner" aria-hidden="true"></i> <span id="texte-chargement">Complétion…</span></p>
+      <button type="button" class="bouton bouton-secondaire" data-action="estimer-prix">Actualiser</button>
+      <p class="secondaire">Complète les infos manquantes et recherche le prix du marché (appels facturés sur votre compte).</p>
+      <p class="secondaire">Estimation indicative, issue d'une recherche web.</p>
     </section>`;
 
   // Section « Fenêtre de dégustation » : frise de la source de référence, ou de l'estimation.
@@ -297,16 +299,41 @@ export async function vueFiche(racine, id) {
       const cle = lireCleApi();
       if (!cle) { erreur.textContent = messageErreur(new ErreurScan('cle')); lien.hidden = false; return; }
       bouton.disabled = true;
-      racine.querySelector('#prix-chargement').hidden = false;
+      const chargement = racine.querySelector('#prix-chargement');
+      const texte = racine.querySelector('#texte-chargement');
+      chargement.hidden = false;
+      // Étape 1 : compléter les champs vides déductibles.
+      texte.textContent = 'Complétion…';
+      let nbInfos = 0;
+      let echecComplement = false;
       try {
-        await enregistrerPrixMarche(id, await estimerPrix(cle, vin));
-        toast('Prix du marché enregistré');
-        rafraichir();
-      } catch (e2) {
-        erreur.textContent = messageErreur(e2 instanceof ErreurScan ? e2 : new ErreurScan('autre'));
-        bouton.disabled = false;
-        racine.querySelector('#prix-chargement').hidden = true;
+        nbInfos = await completerVin(id);
+      } catch (e1) {
+        const type = e1 instanceof ErreurScan ? e1.type : 'autre';
+        // Clé invalide ou crédit : on arrête tout, sans chercher le prix.
+        if (type === 'invalide' || (type === 'http' && e1.statut === 400)) {
+          erreur.textContent = messageErreur(e1);
+          bouton.disabled = false; chargement.hidden = true;
+          return;
+        }
+        echecComplement = true;
       }
+      // Étape 2 : prix du marché, avec le vin tel qu'il est maintenant.
+      texte.textContent = 'Recherche du prix…';
+      let prix = 'ok';
+      try {
+        const vinAJour = await db.vins.get(id);
+        await enregistrerPrixMarche(id, await estimerPrix(cle, vinAJour));
+      } catch (e2) {
+        const err = e2 instanceof ErreurScan ? e2 : new ErreurScan('autre');
+        if (err.type === 'prix-introuvable') prix = 'introuvable';
+        else { prix = 'erreur'; erreur.textContent = messageErreur(err); }
+      }
+      const infos = nbInfos > 0 ? `${nbInfos} ${nbInfos > 1 ? 'infos complétées' : 'info complétée'}` : (echecComplement ? 'Complétion impossible' : 'Rien à compléter');
+      const prixTexte = prix === 'ok' ? 'prix actualisé' : (prix === 'introuvable' ? 'aucun prix fiable trouvé' : 'prix non actualisé');
+      toast(`${infos} · ${prixTexte}`);
+      if (prix === 'erreur' && nbInfos === 0) { bouton.disabled = false; chargement.hidden = true; return; }
+      rafraichir();
     }
 
     if (action === 'ajouter-bouteille') {

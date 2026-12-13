@@ -8,6 +8,10 @@ export const TYPES_RANGEMENT = [
 ];
 export const MAX_ETAGERES = 40;
 export const MAX_PLACES = 60;
+// Disposition tête-bêche : bouteilles par couche (culs + cols) et couches superposées.
+export const MIN_PAR_COUCHE = 2;
+export const MAX_PAR_COUCHE = 40;
+export const MAX_COUCHES = 6;
 
 const maintenant = () => new Date().toISOString();
 
@@ -16,6 +20,24 @@ export const nomEtagere = (rangement, indice) =>
   (rangement.etageres[indice] && rangement.etageres[indice].nom) || `Étagère ${indice + 1}`;
 
 export const totalPlaces = (rangement) => rangement.etageres.reduce((s, e) => s + e.places, 0);
+
+/* ---------- Disposition tête-bêche ---------- */
+// Pour la place p d'une étagère : couche 0 = couche du bas ; i pair = cul, i impair = col.
+export const estTeteBeche = (rangement) => rangement.disposition === 'tetebeche';
+export function infoPlace(etagere, p) {
+  const parCouche = etagere.parCouche || etagere.places;
+  const i = p % parCouche;
+  return { couche: Math.floor(p / parCouche), i, orientation: i % 2 === 0 ? 'cul' : 'col' };
+}
+// Nombre de places « culs » et « cols » d'un rangement tête-bêche.
+export function comptesCulsCols(rangement) {
+  let culs = 0; let cols = 0;
+  for (const e of rangement.etageres) {
+    culs += (e.couches || 1) * Math.ceil(e.parCouche / 2);
+    cols += (e.couches || 1) * Math.floor(e.parCouche / 2);
+  }
+  return { culs, cols };
+}
 
 /* ---------- Lecture ---------- */
 
@@ -77,9 +99,9 @@ export const retirerPosition = (positionId) => db.positions.delete(positionId);
 
 /* ---------- Rangements : création, modification, suppression ---------- */
 
-export async function creerRangement({ nom, type, etageres, facade }) {
+export async function creerRangement({ nom, type, etageres, facade, disposition, modeleOrigine }) {
   const dernier = (await db.rangements.orderBy('ordre').last());
-  return db.rangements.add({ nom, type, etageres, facade, ordre: dernier ? dernier.ordre + 1 : 0, createdAt: maintenant() });
+  return db.rangements.add({ nom, type, etageres, facade, disposition, modeleOrigine, ordre: dernier ? dernier.ordre + 1 : 0, createdAt: maintenant() });
 }
 
 // Positions qui ne rentrent plus dans une nouvelle configuration d'étagères.
@@ -89,11 +111,11 @@ export async function positionsHorsLimites(rangementId, etageres) {
 }
 
 // Enregistre un rangement modifié. Les bouteilles hors limites deviennent « non placées ».
-export async function modifierRangement(id, { nom, type, etageres, facade }) {
+export async function modifierRangement(id, { nom, type, etageres, facade, disposition, modeleOrigine }) {
   await db.transaction('rw', db.rangements, db.positions, async () => {
     const horsLimites = await positionsHorsLimites(id, etageres);
     await db.positions.bulkDelete(horsLimites.map((p) => p.id));
-    await db.rangements.update(id, { nom, type, etageres, facade });
+    await db.rangements.update(id, { nom, type, etageres, facade, disposition, modeleOrigine });
   });
 }
 
@@ -130,13 +152,17 @@ export const listerModeles = (marque) =>
 // Étagères d'un modèle. `estimee` = vrai quand la répartition est générée (donc à ajuster).
 export function etageresDuModele(modele) {
   if (Array.isArray(modele.etageres) && modele.etageres.length > 0) {
-    return { etageres: modele.etageres.map((e) => ({ nom: e.nom || '', places: e.places })), estimee: false };
+    return { etageres: modele.etageres.map((e) => ({ nom: e.nom || '', places: e.places })), estimee: false, disposition: 'grille' };
   }
   const n = Math.max(1, modele.nbEtageres || 1);
+  if (modele.disposition === 'tetebeche' && modele.parCouche && modele.couches) { // projection tête-bêche du catalogue
+    const etageres = Array.from({ length: n }, () => ({ nom: '', parCouche: modele.parCouche, couches: modele.couches, places: modele.parCouche * modele.couches }));
+    return { etageres, estimee: true, disposition: 'tetebeche' };
+  }
   const base = Math.max(1, Math.floor(modele.capacite / n));
   const etageres = Array.from({ length: n }, () => ({ nom: '', places: base }));
   etageres[n - 1].places = Math.max(1, base + modele.capacite - base * n); // le reste va dans la dernière étagère
-  return { etageres, estimee: true };
+  return { etageres, estimee: true, disposition: 'grille' };
 }
 
 // Bouteilles de front (largeur d'une étagère) : 7 au plus, ou le plus grand nombre de places si c'est moins.

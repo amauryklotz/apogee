@@ -1,13 +1,12 @@
-// Complétion automatique des fiches incomplètes : pour chaque vin auquel il manque cépages, région, pays ou couleur,
+// Complétion des fiches incomplètes (sur action de l'utilisateur seulement) : pour chaque vin auquel il manque cépages, région, pays ou couleur,
 // un appel texte seul à Claude déduit ces champs. Seuls les champs VIDES sont remplis ; domaine, cuvée et millésime
 // ne sont jamais touchés. Les champs remplis sont notés dans vin.origines (« deduit »).
 import { db } from './db.js';
-import { lireCleApi, lireCompletionAuto } from './prefs.js';
+import { lireCleApi } from './prefs.js';
 import { completerChamps, ErreurScan } from './scan.js';
 import { COULEURS } from './util.js';
 import { toast } from './ui.js';
 
-export const MAX_PAR_DEMARRAGE = 15;
 const MAX_ESSAIS = 3;
 const CHAMPS_DEDUCTIBLES = ['cepages', 'region', 'pays', 'couleur'];
 
@@ -47,11 +46,10 @@ export async function vinsACompleter() {
   return (await db.vins.toArray()).filter(aCompleter);
 }
 
-// Lance le traitement. options.limite : nombre maximum de vins (null = pas de limite).
+// Lance le traitement en lot (bouton des Réglages). options.limite : nombre maximum de vins (null = pas de limite).
 // Renvoie { traites, completes }. Ne fait rien sans clé, hors ligne ou si un traitement est déjà en cours.
-export async function lancerCompletion({ limite = MAX_PAR_DEMARRAGE, force = false } = {}) {
+export async function lancerCompletion({ limite = null } = {}) {
   if (enCours) return { traites: 0, completes: 0 };
-  if (!force && !lireCompletionAuto()) return { traites: 0, completes: 0 };
   const cle = lireCleApi();
   if (!cle || !navigator.onLine) return { traites: 0, completes: 0 };
   enCours = true;
@@ -107,4 +105,31 @@ export async function lancerCompletion({ limite = MAX_PAR_DEMARRAGE, force = fal
     document.dispatchEvent(new Event('apogee:completion'));
   }
   return { traites, completes, erreur: erreurArret };
+}
+
+// Complète un seul vin (étape 1 du bouton « Actualiser » de la fiche). Ne remplit que les champs vides.
+// Renvoie le nombre d'infos complétées (0 si rien à faire). Lève une ErreurScan si l'appel échoue.
+export async function completerVin(vinId) {
+  const vin = await db.vins.get(vinId);
+  if (!vin || !CHAMPS_DEDUCTIBLES.some((n) => manque(vin, n))) return 0;
+  if (vide(vin.domaine) && vide(vin.cuvee) && vide(vin.appellation)) return 0;
+  const connus = {};
+  for (const nom of ['domaine', 'cuvee', 'appellation', 'region', 'pays', 'cepages']) if (!vide(vin[nom])) connus[nom] = String(vin[nom]).trim();
+  if (vin.millesime) connus.millesime = vin.millesime;
+  if (COULEURS.includes(vin.couleur)) connus.couleur = vin.couleur;
+  const deduit = await completerChamps(lireCleApi(), connus);
+  const modifs = {};
+  const origines = { ...(vin.origines || {}) };
+  for (const nom of ['region', 'pays', 'cepages']) {
+    const v = deduit[nom] && deduit[nom].valeur;
+    if (v && vide(vin[nom])) { modifs[nom] = v; origines[nom] = 'deduit'; }
+  }
+  const c = deduit.couleur && deduit.couleur.valeur;
+  if (c && COULEURS.includes(c) && !COULEURS.includes(vin.couleur)) { modifs.couleur = c; origines.couleur = 'deduit'; }
+  const n = Object.keys(modifs).length;
+  await db.vins.update(vin.id, {
+    ...modifs, origines,
+    completionAuto: { date: new Date().toISOString(), statut: n ? 'ok' : 'rien', essais: 0, signature: signature({ ...vin, ...modifs }) }
+  });
+  return n;
 }

@@ -3,7 +3,7 @@ import { db, construireExport, verifierSauvegarde, importerSauvegarde } from './
 import { entete, confirmer, informer, toast } from './ui.js';
 import { formaterDate, dateDuJour, pluriel, esc } from './util.js';
 import { CONSERVATION } from './garde.js';
-import { lireConservation, ecrireConservation, lireCleApi, ecrireCleApi, effacerCleApi, lireCompletionAuto, ecrireCompletionAuto } from './prefs.js';
+import { lireConservation, ecrireConservation, lireCleApi, ecrireCleApi, effacerCleApi } from './prefs.js';
 import { lancerCompletion, vinsACompleter } from './completion.js';
 import { testerCle, messageErreur, ErreurScan } from './scan.js';
 import { listerRangements, totalPlaces, deplacerRangement, TYPES_RANGEMENT } from './rangements.js';
@@ -109,19 +109,10 @@ export async function vueReglages(racine) {
   racine.innerHTML = `
     ${entete({ titre: 'Réglages' })}
     <section class="page">
-      <section class="carte-fiche">
-        <h2 class="etiquette-or">Sauvegarde</h2>
-        <p class="secondaire">Vos vins sont stockés uniquement sur cet appareil. Exportez-les régulièrement.</p>
-        <p id="etat-export"></p>
-        <div class="actions">
-          <button type="button" class="bouton bouton-principal" id="bouton-export">Exporter mes données</button>
-          <button type="button" class="bouton bouton-secondaire" id="bouton-import">Importer une sauvegarde</button>
-          <input type="file" id="fichier-import" accept="application/json,.json" hidden>
-        </div>
-      </section>
-
-      <section class="carte-fiche" id="section-rangements">
-        <h2 class="etiquette-or">Mes rangements</h2>
+      <section class="carte-fiche" id="section-ma-cave">
+        <h2 class="etiquette-or">Ma cave</h2>
+        <div id="section-rangements">
+        <h3 class="sous-titre">Mes rangements</h3>
         <p class="secondaire">Décrivez vos armoires et casiers pour placer vos bouteilles sur le plan de la cave.</p>
         ${rangements.length ? `<ul class="rangements">${rangements.map((r, i) => `<li data-id="${r.id}">
           <a class="rangement-lien" href="#/rangement/${r.id}"><strong>${esc(r.nom)}</strong>
@@ -131,10 +122,21 @@ export async function vueReglages(racine) {
             <button type="button" class="bouton-rond" data-sens="1" aria-label="Descendre ${esc(r.nom)}" ${i === rangements.length - 1 ? 'disabled' : ''}>↓</button>
           </span></li>`).join('')}</ul>` : ''}
         <a class="bouton bouton-secondaire" href="#/rangement/nouveau">Ajouter un rangement</a>
+        </div>
+
+        <div id="section-conservation">
+        <h3 class="sous-titre">Conservation</h3>
+        <div class="choix" role="radiogroup" aria-label="Conditions de conservation">
+          ${CONSERVATION.map((c) => `<label class="choix-ligne">
+            <input type="radio" name="conservation" value="${esc(c.id)}" ${c.id === lireConservation() ? 'checked' : ''}>
+            <span>${esc(c.libelle)}</span></label>`).join('')}
+        </div>
+        <p class="secondaire">Plus la cave est chaude, plus le vin vieillit vite : les durées de l'estimation sont raccourcies (−15 % au cellier, −30 % en pièce à vivre). Les fenêtres sourcées ne changent pas.</p>
+        </div>
       </section>
 
-      <section class="carte-fiche">
-        <h2 class="etiquette-or">Scan d'étiquette</h2>
+      <section class="carte-fiche" id="section-scan">
+        <h2 class="etiquette-or">Scan et complétion</h2>
         <label class="champ"><span>Clé API Claude</span>
           <input type="password" id="cle-api" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="sk-ant-…"></label>
         <p id="etat-cle" class="secondaire"></p>
@@ -145,21 +147,9 @@ export async function vueReglages(racine) {
         </div>
         <p id="resultat-cle" role="status"></p>
         <p class="secondaire">La clé reste sur cet iPhone. Les photos d'étiquette sont envoyées à Anthropic pour être lues. Chaque scan est facturé sur votre compte.</p>
-        <label class="case"><input type="checkbox" id="completion-auto" ${lireCompletionAuto() ? 'checked' : ''}>
-          <span>Compléter automatiquement les fiches incomplètes</span></label>
-        <p class="secondaire">Cépages, région, pays et couleur manquants sont déduits au démarrage et après chaque enregistrement, puis marqués « déduit ». Chaque complétion est un petit appel facturé sur votre compte.</p>
+        <p class="secondaire">Cépages, région, pays et couleur manquants peuvent être déduits (marqués « déduit »), fiche par fiche avec « Actualiser » sur la fiche d'un vin, ou en lot ci-dessous. Chaque complétion est un petit appel facturé sur votre compte.</p>
         <button type="button" class="bouton bouton-secondaire" id="completer-maintenant">Compléter maintenant les fiches incomplètes</button>
         <p id="resultat-completion" role="status" class="secondaire"></p>
-      </section>
-
-      <section class="carte-fiche">
-        <h2 class="etiquette-or">Conservation</h2>
-        <div class="choix" role="radiogroup" aria-label="Conditions de conservation">
-          ${CONSERVATION.map((c) => `<label class="choix-ligne">
-            <input type="radio" name="conservation" value="${esc(c.id)}" ${c.id === lireConservation() ? 'checked' : ''}>
-            <span>${esc(c.libelle)}</span></label>`).join('')}
-        </div>
-        <p class="secondaire">Plus la cave est chaude, plus le vin vieillit vite : les durées de l'estimation sont raccourcies (−15 % au cellier, −30 % en pièce à vivre). Les fenêtres sourcées ne changent pas.</p>
       </section>
 
       <section class="carte-fiche">
@@ -171,6 +161,17 @@ export async function vueReglages(racine) {
       <section class="carte-fiche">
         <h2 class="etiquette-or">À propos</h2>
         <p>Apogée, version ${VERSION}</p>
+      </section>
+
+      <section class="carte-fiche" id="section-sauvegarde">
+        <h2 class="etiquette-or">Sauvegarde</h2>
+        <p class="secondaire">Vos vins sont stockés uniquement sur cet appareil. Exportez-les régulièrement.</p>
+        <p id="etat-export"></p>
+        <div class="actions">
+          <button type="button" class="bouton bouton-principal" id="bouton-export">Exporter mes données</button>
+          <button type="button" class="bouton bouton-secondaire" id="bouton-import">Importer une sauvegarde</button>
+          <input type="file" id="fichier-import" accept="application/json,.json" hidden>
+        </div>
       </section>
     </section>`;
 
@@ -196,7 +197,6 @@ export async function vueReglages(racine) {
   };
   majEtatCle();
 
-  racine.querySelector('#completion-auto').addEventListener('change', (e) => ecrireCompletionAuto(e.target.checked));
   racine.querySelector('#completer-maintenant').addEventListener('click', async () => {
     const sortie = racine.querySelector('#resultat-completion');
     sortie.textContent = '';
