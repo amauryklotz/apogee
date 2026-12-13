@@ -17,12 +17,12 @@ const ROUTES = [
   { motif: /^\/cave\/plan$/, onglet: 'cave', vue: () => vuePlanCave(racine) },
   { motif: /^\/stats$/, onglet: 'stats', vue: () => vueStats(racine) },
   { motif: /^\/rangement\/nouveau$/, onglet: 'reglages', vue: () => vueRangement(racine) },
-  { motif: /^\/rangement\/(\d+)$/, onglet: 'reglages', vue: (m) => vueRangement(racine, Number(m[1])) },
+  { motif: /^\/rangement\/(\d+)(\/modele)?$/, onglet: 'reglages', vue: (m) => vueRangement(racine, Number(m[1]), { versModele: Boolean(m[2]) }) },
   { motif: /^\/souhaits$/, onglet: 'souhaits', vue: () => vueSouhaits(racine) },
   { motif: /^\/ajouter$/, onglet: 'ajouter', vue: () => vueFormulaire(racine) },
   { motif: /^\/vin\/(\d+)$/, onglet: 'cave', vue: (m) => vueFiche(racine, Number(m[1])) },
   { motif: /^\/modifier\/(\d+)$/, onglet: 'cave', vue: (m) => vueFormulaire(racine, Number(m[1])) },
-  { motif: /^\/reglages$/, onglet: 'reglages', vue: () => vueReglages(racine) }
+  { motif: /^\/reglages(\/cle)?$/, onglet: 'reglages', vue: (m) => vueReglages(racine, { versCle: Boolean(m[1]) }) }
 ];
 
 async function naviguer() {

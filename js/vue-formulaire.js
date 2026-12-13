@@ -139,7 +139,7 @@ export async function vueFormulaire(racine, id = null) {
       <input type="file" id="fichier-scan" accept="image/*" hidden>
       <p class="scan-chargement" id="scan-chargement" role="status" hidden><i class="spinner" aria-hidden="true"></i> Lecture de l'étiquette en cours…</p>
       <p class="erreur" id="scan-erreur" role="alert"></p>
-      <a href="#/reglages" id="scan-reglages" class="lien-discret" hidden>Ouvrir les Réglages</a>
+      <a href="#/reglages/cle" id="scan-reglages" class="lien-discret" hidden>Ouvrir les Réglages</a>
       <button type="button" class="lien-discret" id="saisie-manuelle">Saisir à la main</button>
     </section>`}
     <div class="page photo-scan" id="zone-photo" hidden>

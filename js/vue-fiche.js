@@ -177,7 +177,7 @@ export async function vueFiche(racine, id) {
         · le ${formaterDate(marche.date)}</p>
         ${marche.remarques ? `<p class="secondaire">${esc(marche.remarques)}</p>` : ''}` : ''}
       <p class="erreur" id="erreur-prix" role="alert"></p>
-      <a href="#/reglages" class="lien-discret" id="lien-cle" hidden>Ouvrir les Réglages</a>
+      <a href="#/reglages/cle" class="lien-discret" id="lien-cle" hidden>Ouvrir les Réglages</a>
       <p class="scan-chargement" id="prix-chargement" role="status" hidden><i class="spinner" aria-hidden="true"></i> <span id="texte-chargement">Complétion…</span></p>
       <button type="button" class="bouton bouton-secondaire" data-action="estimer-prix">Actualiser</button>
       <p class="secondaire">Complète les infos manquantes et recherche le prix du marché (appels facturés sur votre compte).</p>

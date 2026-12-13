@@ -486,3 +486,20 @@ dialog.feuille::backdrop { background: rgba(58, 13, 24, 0.45); }
 .bandeau-projection { margin: 8px 0; padding: 10px 12px; background: #FFF8E6; border: 1px solid var(--or); border-radius: 12px; }
 .bandeau-projection p { margin: 0 0 8px; font-size: 14px; }
 .bandeau-projection .actions { display: flex; gap: 8px; flex-wrap: wrap; }
+
+/* Base de la cave : un peu plus sombre, bordure en pointillés dorés */
+.etagere-base { background: #E8D5D2; border: 1.5px dashed var(--or); }
+.etagere-base .etagere-nom { color: var(--bordeaux); }
+/* Suggestion discrète : choisir le modèle du catalogue */
+.bandeau-modele { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 6px 0; padding: 0 0 0 4px; font-size: 13px; color: var(--ardoise); }
+.bandeau-modele > span { display: flex; flex-wrap: wrap; align-items: center; gap: 0 6px; }
+.bandeau-modele a { display: inline-block; min-height: 44px; line-height: 44px; font-weight: 600; color: var(--bordeaux); text-decoration: underline; }
+.bandeau-modele-fermer { flex: none; width: 44px; min-height: 44px; font-size: 20px; color: var(--ardoise); background: none; border: 0; cursor: pointer; }
+/* Formulaire : base de la cave */
+.bloc-base { margin-top: 14px; padding: 10px 12px; background: var(--rose); border: 1px dashed var(--or); border-radius: 12px; }
+.bloc-base .champ-double { align-items: end; }
+.bloc-base .choix-ligne { margin: 0 0 6px; }
+.bloc-base input[type=checkbox] { font-size: 16px; }
+/* Réglages : sous-sections techniques */
+.technique-bloc { margin-top: 18px; }
+.technique-bloc:first-of-type { margin-top: 4px; }

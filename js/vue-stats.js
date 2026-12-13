@@ -62,7 +62,7 @@ export async function vueStats(racine, bilan = '') {
         <h2 class="etiquette-or">Prix du marché</h2>
         <p class="secondaire">${sansPrix.length ? `${pluriel(sansPrix.length, 'vin sans prix du marché', 'vins sans prix du marché')}.` : 'Tous les vins ont un prix du marché.'}</p>
         <p class="erreur" id="erreur-lot" role="alert"></p>
-        <a href="#/reglages" class="lien-discret" id="lien-cle" hidden>Ouvrir les Réglages</a>
+        <a href="#/reglages/cle" class="lien-discret" id="lien-cle" hidden>Ouvrir les Réglages</a>
         <p id="bilan-lot" role="status">${esc(bilan)}</p>
         <div id="progression" hidden>
           <p class="scan-chargement"><i class="spinner" aria-hidden="true"></i> <span id="texte-progression"></span></p>

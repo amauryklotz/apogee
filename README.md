@@ -30,14 +30,14 @@ Toutes les adresses internes sont relatives : l'app fonctionne sous ce sous-chem
 Le scan envoie la photo de l'étiquette à l'API de Claude (Anthropic), qui la lit et préremplit le formulaire. Il faut une **clé API** personnelle :
 
 1. Créez une clé sur https://console.anthropic.com/ (section « API keys »). Chaque scan est **facturé sur votre compte** Anthropic.
-2. Dans l'app : **Réglages > Scan et complétion**, collez la clé, touchez **Enregistrer**, puis **Tester la clé** (« Clé valide »).
+2. Dans l'app : **Réglages > Technique > Clé API**, collez la clé, touchez **Enregistrer**, puis **Tester la clé** (« Clé valide »).
 3. Dans **Ajouter** (le « + »), touchez **Scanner l'étiquette** : l'iPhone propose de prendre une photo ou d'en choisir une. Vérifiez les champs préremplis (liseré doré = lu sur l'étiquette ; bordure pointillée grise « déduit, à vérifier » = déduit par l'IA : cépages, région, pays, couleur), corrigez si besoin, puis ajoutez à la cave ou aux souhaits.
 
 La clé est stockée **uniquement sur l'iPhone** (`localStorage`). Elle n'est jamais exportée ni affichée. La photo est envoyée à Anthropic le temps de la lecture ; seule une miniature est gardée dans l'app. Le modèle utilisé se change en haut de `js/scan.js` (constante `MODELE`). Sans clé ou hors ligne, la saisie à la main reste possible.
 
 Le bouton **Compléter les champs manquants** (formulaire d'ajout ou de modification, visible seulement si une clé est enregistrée) demande à Claude de déduire, à partir de ce qui est déjà saisi, les champs encore vides (appellation, région, pays, couleur, cépages). Les champs déjà remplis ne sont jamais modifiés ; le millésime, le domaine et la cuvée ne sont jamais déduits.
 
-**Complétion à la demande** (jamais automatique, aucun appel ne part sans action de votre part) : sur la fiche d'un vin, **Actualiser** complète d'abord les champs vides (cépages, région, pays, couleur), puis cherche le prix du marché. Les champs déduits portent la mention « déduit » ; les modifier à la main la retire. **Réglages > Scan et complétion > Compléter maintenant les fiches incomplètes** traite toutes les fiches incomplètes d'un coup (confirmation, un appel facturé par vin). Arrêt à la première erreur de clé ou de crédit.
+**Complétion à la demande** (jamais automatique, aucun appel ne part sans action de votre part) : sur la fiche d'un vin, **Actualiser** complète d'abord les champs vides (cépages, région, pays, couleur), puis cherche le prix du marché. Les champs déduits portent la mention « déduit » ; les modifier à la main la retire. **Réglages > Complétion des fiches > Compléter maintenant les fiches incomplètes** traite toutes les fiches incomplètes d'un coup (confirmation, un appel facturé par vin). Arrêt à la première erreur de clé ou de crédit.
 
 ## Fenêtre de dégustation
 
@@ -61,6 +61,10 @@ Largeur du plan : le champ **Bouteilles de front (largeur)** (1 à 20) fixe le n
 
 **Disposition tête-bêche** : dans le formulaire d'un rangement, choisissez « Tête-bêche » pour décrire des clayettes où les bouteilles alternent cul et col, avec des couches superposées (« Bouteilles par couche » et « Couches superposées »). Place `p` : couche = p ÷ bouteilles par couche (0 = en bas), rang `i` = p modulo bouteilles par couche ; `i` pair = cul, impair = col. Le plan affiche en grands cercles le côté choisi (Côté culs / Côté cols, mémorisé par rangement) et en petits cercles le côté opposé. Pour une armoire Liebherr WK 201-21 déjà créée en grille, un bandeau propose la disposition mesurée (5 étagères, 3 couches de 8 : 4 culs + 4 cols).
 
+**Modèle d'un rangement existant** : dans « Modifier le rangement », les menus Marque et Modèle sont préremplis avec le modèle d'origine. Choisir un modèle applique sa configuration (disposition, bouteilles par couche, couches, nombre d'étagères, base) après une confirmation qui annonce combien de bouteilles deviendraient non placées ; les numéros de place existants sont conservés quand la place existe encore. Sur le plan, un rangement en grille sans modèle affiche un bandeau discret et masquable « Votre cave est dans le catalogue ? Choisir son modèle ».
+
+**Base de la cave** : l'interrupteur « La base de la cave accueille aussi des bouteilles » ajoute une dernière étagère (`base: true`, nommée « Base »), avec ses propres bouteilles par couche et couches (ou ses propres places en grille). Elle s'affiche toujours tout en bas du plan, avec un cadre en pointillés dorés, et compte dans les places, les culs et cols. Dans le catalogue, l'entrée peut porter `base: { parCouche, couches }` (WK 201-21 : 8 x 4, défini une seule fois en haut de `js/modeles-caves.js`). Le champ est facultatif dans l'export (format 3).
+
 ## Statistiques et valeur de la cave
 
 - L'onglet **Stats** donne le nombre de bouteilles, la valeur d'achat, la valeur de marché estimée et la plus-value, puis des barres par couleur, statut, région, appellation, cépage et millésime. Toucher une barre de région, d'appellation ou de cépage ouvre la cave filtrée.
@@ -70,10 +74,10 @@ Largeur du plan : le champ **Bouteilles de front (largeur)** (1 à 20) fixe le n
 ## Sauvegarder ses données
 
 Si l'app est supprimée de l'écran d'accueil, ou si Safari efface ses données, **les vins sont perdus**.
-Pensez donc à **exporter régulièrement** (Réglages > Exporter mes données), par exemple une fois par mois, et à ranger le fichier `apogee-sauvegarde-AAAA-MM-JJ.json` dans iCloud Drive ou Fichiers.
+Pensez donc à **exporter régulièrement** (Réglages > Technique > Sauvegarde > Exporter mes données), par exemple une fois par mois, et à ranger le fichier `apogee-sauvegarde-AAAA-MM-JJ.json` dans iCloud Drive ou Fichiers.
 Un rappel s'affiche dans Réglages si le dernier export date de plus de 30 jours.
 Le fichier (format 3) contient aussi les photos, les rangements et positions, les prix et le réglage de conservation, mais **jamais la clé API**. Les sauvegardes des formats 1 et 2 restent importables.
-Pour restaurer : Réglages > Importer une sauvegarde.
+Pour restaurer : Réglages > Technique > Sauvegarde > Importer une sauvegarde.
 
 ## Tester en local
 

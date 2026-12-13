@@ -6,7 +6,7 @@ import { CONSERVATION } from './garde.js';
 import { lireConservation, ecrireConservation, lireCleApi, ecrireCleApi, effacerCleApi } from './prefs.js';
 import { lancerCompletion, vinsACompleter } from './completion.js';
 import { testerCle, messageErreur, ErreurScan } from './scan.js';
-import { listerRangements, totalPlaces, deplacerRangement, TYPES_RANGEMENT } from './rangements.js';
+import { listerRangements, totalPlaces, deplacerRangement, nbClayettes, aBase, TYPES_RANGEMENT } from './rangements.js';
 import { VERSION } from './version.js';
 
 const CLE_EXPORT = 'apogee.dernierExport';
@@ -100,7 +100,7 @@ async function importer(fichier) {
   toast('Sauvegarde restaurée');
 }
 
-export async function vueReglages(racine) {
+export async function vueReglages(racine, options = {}) {
   const nbVins = await db.vins.count();
   const persistance = await etatPersistance();
   const rangements = await listerRangements();
@@ -116,7 +116,7 @@ export async function vueReglages(racine) {
         <p class="secondaire">Décrivez vos armoires et casiers pour placer vos bouteilles sur le plan de la cave.</p>
         ${rangements.length ? `<ul class="rangements">${rangements.map((r, i) => `<li data-id="${r.id}">
           <a class="rangement-lien" href="#/rangement/${r.id}"><strong>${esc(r.nom)}</strong>
-            <span class="secondaire">${esc(nomType[r.type] || 'Autre')} · ${r.etageres.length} étagères · ${totalPlaces(r)} places</span></a>
+            <span class="secondaire">${esc(nomType[r.type] || 'Autre')} · ${nbClayettes(r)} étagères${aBase(r) ? ' + base' : ''} · ${totalPlaces(r)} places</span></a>
           <span class="rangement-ordre">
             <button type="button" class="bouton-rond" data-sens="-1" aria-label="Monter ${esc(r.nom)}" ${i === 0 ? 'disabled' : ''}>↑</button>
             <button type="button" class="bouton-rond" data-sens="1" aria-label="Descendre ${esc(r.nom)}" ${i === rangements.length - 1 ? 'disabled' : ''}>↓</button>
@@ -136,44 +136,54 @@ export async function vueReglages(racine) {
       </section>
 
       <section class="carte-fiche" id="section-scan">
-        <h2 class="etiquette-or">Scan et complétion</h2>
-        <label class="champ"><span>Clé API Claude</span>
-          <input type="password" id="cle-api" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="sk-ant-…"></label>
-        <p id="etat-cle" class="secondaire"></p>
-        <div class="actions">
-          <button type="button" class="bouton bouton-principal" id="cle-enregistrer">Enregistrer</button>
-          <button type="button" class="bouton bouton-secondaire" id="cle-tester">Tester la clé</button>
-          <button type="button" class="bouton bouton-danger-discret" id="cle-effacer">Effacer</button>
-        </div>
-        <p id="resultat-cle" role="status"></p>
-        <p class="secondaire">La clé reste sur cet iPhone. Les photos d'étiquette sont envoyées à Anthropic pour être lues. Chaque scan est facturé sur votre compte.</p>
+        <h2 class="etiquette-or">Complétion des fiches</h2>
         <p class="secondaire">Cépages, région, pays et couleur manquants peuvent être déduits (marqués « déduit »), fiche par fiche avec « Actualiser » sur la fiche d'un vin, ou en lot ci-dessous. Chaque complétion est un petit appel facturé sur votre compte.</p>
         <button type="button" class="bouton bouton-secondaire" id="completer-maintenant">Compléter maintenant les fiches incomplètes</button>
         <p id="resultat-completion" role="status" class="secondaire"></p>
       </section>
 
-      <section class="carte-fiche">
-        <h2 class="etiquette-or">Stockage</h2>
-        <p id="etat-persistance" class="${persistance.ok ? '' : 'secondaire'}">${persistance.texte}</p>
-        <p class="secondaire">${pluriel(nbVins, 'vin enregistré', 'vins enregistrés')} sur cet appareil.</p>
-      </section>
+      <section class="carte-fiche" id="section-technique">
+        <h2 class="etiquette-or">Technique</h2>
 
-      <section class="carte-fiche">
-        <h2 class="etiquette-or">À propos</h2>
-        <p>Apogée, version ${VERSION}</p>
-      </section>
+        <div class="technique-bloc" id="section-cle">
+          <h3 class="sous-titre">Clé API</h3>
+          <label class="champ"><span>Clé API Claude</span>
+            <input type="password" id="cle-api" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="sk-ant-…"></label>
+          <p id="etat-cle" class="secondaire"></p>
+          <div class="actions">
+            <button type="button" class="bouton bouton-principal" id="cle-enregistrer">Enregistrer</button>
+            <button type="button" class="bouton bouton-secondaire" id="cle-tester">Tester la clé</button>
+            <button type="button" class="bouton bouton-danger-discret" id="cle-effacer">Effacer</button>
+          </div>
+          <p id="resultat-cle" role="status"></p>
+          <p class="secondaire">La clé reste sur cet iPhone. Les photos d'étiquette sont envoyées à Anthropic pour être lues. Chaque scan est facturé sur votre compte.</p>
+        </div>
 
-      <section class="carte-fiche" id="section-sauvegarde">
-        <h2 class="etiquette-or">Sauvegarde</h2>
-        <p class="secondaire">Vos vins sont stockés uniquement sur cet appareil. Exportez-les régulièrement.</p>
-        <p id="etat-export"></p>
-        <div class="actions">
-          <button type="button" class="bouton bouton-principal" id="bouton-export">Exporter mes données</button>
-          <button type="button" class="bouton bouton-secondaire" id="bouton-import">Importer une sauvegarde</button>
-          <input type="file" id="fichier-import" accept="application/json,.json" hidden>
+        <div class="technique-bloc" id="section-sauvegarde">
+          <h3 class="sous-titre">Sauvegarde</h3>
+          <p class="secondaire">Vos vins sont stockés uniquement sur cet appareil. Exportez-les régulièrement.</p>
+          <p id="etat-export"></p>
+          <div class="actions">
+            <button type="button" class="bouton bouton-principal" id="bouton-export">Exporter mes données</button>
+            <button type="button" class="bouton bouton-secondaire" id="bouton-import">Importer une sauvegarde</button>
+            <input type="file" id="fichier-import" accept="application/json,.json" hidden>
+          </div>
+        </div>
+
+        <div class="technique-bloc" id="section-stockage">
+          <h3 class="sous-titre">Stockage</h3>
+          <p id="etat-persistance" class="${persistance.ok ? '' : 'secondaire'}">${persistance.texte}</p>
+          <p class="secondaire">${pluriel(nbVins, 'vin enregistré', 'vins enregistrés')} sur cet appareil.</p>
+        </div>
+
+        <div class="technique-bloc" id="section-version">
+          <h3 class="sous-titre">Version de l'app</h3>
+          <p>Apogée, version ${VERSION}</p>
         </div>
       </section>
     </section>`;
+
+  if (options.versCle) { setTimeout(() => { const c = racine.querySelector('#section-cle'); if (c) c.scrollIntoView({ block: 'start' }); }, 50); } // après le retour en haut de page du routeur ; lien « Aucune clé API enregistrée »
 
   /* Ordre des rangements */
   racine.querySelectorAll('[data-sens]').forEach((b) => b.addEventListener('click', async () => {
@@ -200,7 +210,11 @@ export async function vueReglages(racine) {
   racine.querySelector('#completer-maintenant').addEventListener('click', async () => {
     const sortie = racine.querySelector('#resultat-completion');
     sortie.textContent = '';
-    if (!lireCleApi()) { sortie.textContent = 'Enregistrez d\u2019abord une clé API.'; return; }
+    if (!lireCleApi()) {
+      sortie.innerHTML = 'Enregistrez d\u2019abord une clé API dans la section <button type="button" class="lien-inline" id="aller-cle">Technique</button>.';
+      sortie.querySelector('#aller-cle').addEventListener('click', () => racine.querySelector('#section-cle').scrollIntoView({ block: 'start' }));
+      return;
+    }
     const vins = await vinsACompleter();
     if (!vins.length) { sortie.textContent = 'Aucune fiche incomplète à compléter.'; return; }
     const oui = await confirmer({

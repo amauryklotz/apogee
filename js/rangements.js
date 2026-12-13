@@ -16,8 +16,13 @@ export const MAX_COUCHES = 6;
 const maintenant = () => new Date().toISOString();
 
 // Nom affiché d'une étagère : son nom, sinon « Étagère 3 » (l'indice 0 est celle du haut).
-export const nomEtagere = (rangement, indice) =>
-  (rangement.etageres[indice] && rangement.etageres[indice].nom) || `Étagère ${indice + 1}`;
+export const nomEtagere = (rangement, indice) => {
+  const e = rangement.etageres[indice];
+  return (e && e.nom) || (e && e.base ? 'Base' : `Étagère ${indice + 1}`);
+};
+// Base de la cave : étagère marquée `base: true`, toujours la dernière.
+export const aBase = (rangement) => rangement.etageres.some((e) => e.base);
+export const nbClayettes = (rangement) => rangement.etageres.filter((e) => !e.base).length;
 
 export const totalPlaces = (rangement) => rangement.etageres.reduce((s, e) => s + e.places, 0);
 
@@ -157,6 +162,9 @@ export function etageresDuModele(modele) {
   const n = Math.max(1, modele.nbEtageres || 1);
   if (modele.disposition === 'tetebeche' && modele.parCouche && modele.couches) { // projection tête-bêche du catalogue
     const etageres = Array.from({ length: n }, () => ({ nom: '', parCouche: modele.parCouche, couches: modele.couches, places: modele.parCouche * modele.couches }));
+    if (modele.base) { // base de la cave, en dernier
+      etageres.push({ nom: '', base: true, parCouche: modele.base.parCouche, couches: modele.base.couches, places: modele.base.parCouche * modele.base.couches });
+    }
     return { etageres, estimee: true, disposition: 'tetebeche' };
   }
   const base = Math.max(1, Math.floor(modele.capacite / n));

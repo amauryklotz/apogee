@@ -26,6 +26,7 @@ const nomVin = (vin) => vin.domaine || vin.cuvee || '';
 const cleCote = (id) => `apogee-cote-${id}`;
 const lireCote = (id) => (localStorage.getItem(cleCote(id)) === 'cols' ? 'cols' : 'culs');
 const cleProjection = (id) => `apogee-projection-masquee-${id}`;
+const cleChoixModele = (id) => `apogee-choix-modele-masque-${id}`;
 // Modèle du catalogue dont la disposition tête-bêche a été mesurée (Liebherr WK 201-21).
 const modeleProjete = () => MODELES_CAVES.find((m) => m.modele.includes('WK 201-21') && m.disposition === 'tetebeche');
 
@@ -139,7 +140,9 @@ async function dessiner(zone) {
     return `<span class="place-petit ${pos ? 'place-petit-occupee' : 'place-petit-vide'}" data-bascule="1" data-e="${e}" data-p="${p}"${style}></span>`;
   };
 
-  const lignes = rangement.etageres.map((etagere, e) => {
+  // La base de la cave s'affiche toujours après la dernière clayette (les numéros de place ne changent pas).
+  const ordre = rangement.etageres.map((etagere, e) => ({ etagere, e })).sort((a, b) => Number(Boolean(a.etagere.base)) - Number(Boolean(b.etagere.base)));
+  const lignes = ordre.map(({ etagere, e }) => {
     let contenu;
     if (tb) {
       // Couches de haut en bas : la couche du dessus est dessinée au-dessus.
@@ -157,7 +160,7 @@ async function dessiner(zone) {
       const cases = Array.from({ length: etagere.places }, (_, p) => caseGrande(e, p)).join('');
       contenu = `<div class="etagere-places" style="--colonnes:${colonnesDe(etagere.places)}">${cases}</div>`;
     }
-    return `<div class="etagere${tb ? ' etagere-tb' : ''}" style="${styleCadre}"><p class="etagere-nom">${esc(nomEtagere(rangement, e))}</p>${contenu}</div>`;
+    return `<div class="etagere${tb ? ' etagere-tb' : ''}${etagere.base ? ' etagere-base' : ''}" style="${styleCadre}"><p class="etagere-nom">${esc(nomEtagere(rangement, e))}</p>${contenu}</div>`;
   }).join('');
 
   // Bandeau de projection : proposé pour un rangement WK 201 encore en grille simple.
@@ -168,6 +171,13 @@ async function dessiner(zone) {
     ? `<div class="bandeau-projection" role="status"><p>Appliquer la disposition tête-bêche mesurée (${projete.parCouche / 2} + ${projete.parCouche / 2} par couche, ${projete.couches} couches)</p>
         <div class="actions"><button type="button" class="bouton bouton-principal" data-action="projection-appliquer">Appliquer</button>
         <button type="button" class="bouton bouton-secondaire" data-action="projection-masquer">Masquer</button></div></div>`
+    : '';
+
+  // Bandeau discret : rangement en grille sans modèle du catalogue (et sans le bandeau WK 201 ci-dessus).
+  const proposerModele = !tb && !rangement.modeleOrigine && !proposerProjection && !localStorage.getItem(cleChoixModele(rangement.id));
+  const bandeauModele = proposerModele
+    ? `<div class="bandeau-modele" role="status"><span>Votre cave est dans le catalogue ? <a href="#/rangement/${rangement.id}/modele">Choisir son modèle</a></span>
+        <button type="button" class="bandeau-modele-fermer" data-action="modele-masquer" aria-label="Masquer cette suggestion">\u00D7</button></div>`
     : '';
 
   zone.innerHTML = `
@@ -186,6 +196,7 @@ async function dessiner(zone) {
       <button type="button" data-cote="cols" aria-pressed="${cote === 'cols'}">Côté cols</button>
     </div>` : ''}
     ${bandeauProjection}
+    ${bandeauModele}
     ${bandeau}
     <div class="plan-defile" id="plan-defile">${lignes}</div>
     <p class="secondaire legende-plan">${etat.couleur === 'statut'
@@ -204,6 +215,7 @@ async function dessiner(zone) {
     if (bouton.dataset.rangement) { etat.rangementId = Number(bouton.dataset.rangement); return redessiner(); }
     if (bouton.dataset.couleur) { etat.couleur = bouton.dataset.couleur; return redessiner(); }
     if (bouton.dataset.cote) { localStorage.setItem(cleCote(rangement.id), bouton.dataset.cote); return redessiner(); }
+    if (bouton.dataset.action === 'modele-masquer') { localStorage.setItem(cleChoixModele(rangement.id), '1'); return redessiner(); }
     if (bouton.dataset.action === 'projection-masquer') { localStorage.setItem(cleProjection(rangement.id), '1'); return redessiner(); }
     if (bouton.dataset.action === 'projection-appliquer') { await appliquerProjection(rangement); return redessiner(); }
     if (bouton.dataset.action === 'fin-mode') { etat.mode = null; return redessiner(); }
@@ -325,7 +337,7 @@ async function appliquerProjection(rangement) {
   const total = etageres.reduce((s, e) => s + e.places, 0);
   const ok = await confirmer({
     titre: 'Appliquer la disposition tête-bêche ?',
-    message: `${etageres.length} étagères de ${modele.couches} couches de ${modele.parCouche} bouteilles (${total} places). `
+    message: `${etageres.filter((x) => !x.base).length} étagères de ${modele.couches} couches de ${modele.parCouche} bouteilles${modele.base ? ` et une base (${modele.base.couches} couches de ${modele.base.parCouche})` : ''} (${total} places). `
       + (hors.length ? `${pluriel(hors.length, 'bouteille deviendrait non placée', 'bouteilles deviendraient non placées')}.` : 'Aucune bouteille ne serait déplacée.'),
     libelleOk: 'Appliquer'
   });
