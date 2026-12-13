@@ -4,6 +4,7 @@ import { vueFormulaire } from './vue-formulaire.js';
 import { vueFiche } from './vue-fiche.js';
 import { vueReglages, exportEnRetard } from './vue-reglages.js';
 import { db } from './db.js';
+import { libererPhotos } from './util.js';
 
 const racine = document.getElementById('vue');
 
@@ -31,6 +32,7 @@ async function naviguer() {
     else a.removeAttribute('aria-current');
   });
 
+  libererPhotos(); // les photos de l'écran précédent ne servent plus
   try {
     await route.r.vue(route.m);
   } catch (erreur) {

@@ -1,9 +1,70 @@
 // Écran « Fiche vin ».
 import {
-  lireFiche, boireBouteille, ajouterBouteille, mettreEnCave, mettreAuxSouhaits, supprimerVin
+  lireFiche, boireBouteille, ajouterBouteille, mettreEnCave, mettreAuxSouhaits, supprimerVin,
+  ajouterFenetre, supprimerFenetre, definirReference
 } from './db.js';
-import { esc, html, pastille, formaterDate, pluriel } from './util.js';
+import { esc, html, pastille, pastilleStatut, adressePhoto, formaterDate, dateDuJour, pluriel } from './util.js';
 import { entete, feuille, confirmer, selecteurQuantite, toast } from './ui.js';
+import { calculerStatut, TYPES_SOURCE } from './estimation.js';
+import { friseEstimation, friseSourcee } from './frise.js';
+import { lireConservation } from './prefs.js';
+
+// Lien sûr : on n'ouvre que des adresses http(s).
+function lienValide(texte) {
+  try {
+    const u = new URL(texte);
+    return u.protocol === 'http:' || u.protocol === 'https:' ? u.href : null;
+  } catch { return null; }
+}
+
+// Feuille « Ajouter une fenêtre sourcée ». Renvoie la fenêtre saisie, ou null si annulée.
+async function saisirFenetre(vinId) {
+  const corps = html(`<div class="formulaire">
+    <label class="champ"><span>Source (obligatoire)</span>
+      <input type="text" name="source" placeholder="ex. Fiche technique du domaine" autocomplete="off"></label>
+    <label class="champ"><span>Type de source</span>
+      <select name="type">${TYPES_SOURCE.map((t) => `<option>${esc(t)}</option>`).join('')}</select></label>
+    <div class="champ-double">
+      <label class="champ"><span>Début (année)</span>
+        <input type="text" name="debut" inputmode="numeric" maxlength="4" placeholder="2024" autocomplete="off"></label>
+      <label class="champ"><span>Fin (année)</span>
+        <input type="text" name="fin" inputmode="numeric" maxlength="4" placeholder="2030" autocomplete="off"></label>
+    </div>
+    <label class="champ"><span>Lien (facultatif)</span>
+      <input type="url" name="url" inputmode="url" placeholder="https://…" autocomplete="off" autocapitalize="off"></label>
+    <label class="champ"><span>Extrait (facultatif)</span>
+      <textarea name="extrait" rows="3" placeholder="Phrase de la source qui donne la fenêtre"></textarea></label>
+  </div>`);
+  const champ = (nom) => corps.querySelector(`[name=${nom}]`);
+  let erreur = '';
+
+  // La feuille est rouverte avec les mêmes champs tant que la saisie est incorrecte.
+  for (;;) {
+    const choix = await feuille({
+      titre: 'Fenêtre sourcée', erreur, corps,
+      boutons: [{ id: 'ok', libelle: 'Ajouter', style: 'principal' }, { id: 'non', libelle: 'Annuler' }]
+    });
+    if (choix !== 'ok') return null;
+
+    const source = champ('source').value.trim();
+    const debut = champ('debut').value.trim();
+    const fin = champ('fin').value.trim();
+    const texteLien = champ('url').value.trim();
+    const anneeMax = new Date().getFullYear() + 100;
+    if (!source) { erreur = 'Indiquez le nom de la source.'; continue; }
+    if (!/^\d{4}$/.test(debut) || !/^\d{4}$/.test(fin) || Number(debut) < 1900 || Number(fin) > anneeMax) {
+      erreur = 'Les années doivent comporter 4 chiffres (par exemple 2024).'; continue;
+    }
+    if (Number(fin) < Number(debut)) { erreur = "L'année de fin doit être égale ou postérieure au début."; continue; }
+    const url = texteLien ? lienValide(texteLien) : '';
+    if (texteLien && !url) { erreur = "Le lien doit commencer par http:// ou https://."; continue; }
+
+    return {
+      vinId, source, type: champ('type').value, anneeDebut: Number(debut), anneeFin: Number(fin),
+      url, extrait: champ('extrait').value.trim(), dateConsultation: dateDuJour(), reference: false
+    };
+  }
+}
 
 const ligneDetail = (libelle, valeur) => valeur
   ? `<div class="detail"><dt>${libelle}</dt><dd>${esc(valeur)}</dd></div>` : '';
@@ -16,7 +77,9 @@ export async function vueFiche(racine, id) {
       <a class="bouton bouton-principal" href="#/cave">Retour à la cave</a></div></section>`;
     return;
   }
-  const { vin, cave, souhait, consommations } = fiche;
+  const { vin, cave, souhait, consommations, fenetres } = fiche;
+  const aujourdhui = new Date();
+  const statut = calculerStatut(vin, { cave, fenetres, conservation: lireConservation(), aujourdhui });
   const rafraichir = () => vueFiche(racine, id);
 
   const blocCave = cave ? `
@@ -57,9 +120,40 @@ export async function vueFiche(racine, id) {
         <li><span class="historique-date">${formaterDate(c.date)}</span>
         ${c.note ? `<span class="historique-note">${esc(c.note)}</span>` : ''}</li>`).join('')}</ul>`;
 
+  // Section « Fenêtre de dégustation » : frise de la source de référence, ou de l'estimation.
+  const est = statut.estimation;
+  const blocEstimation = `${friseEstimation(est, aujourdhui)}<p class="secondaire">${esc(est.explication)}</p>`;
+  let blocFenetre;
+  if (statut.reference) {
+    const r = statut.reference;
+    blocFenetre = `${friseSourcee(r, aujourdhui)}
+      <p class="secondaire">Source : ${esc(r.source)} (${esc(r.type)}), ${r.anneeDebut}–${r.anneeFin}</p>
+      <details class="repliable"><summary>Voir l'estimation Apogée</summary>
+        <p class="secondaire">Phase estimée : ${esc(est.libelle)}</p>${blocEstimation}</details>`;
+  } else {
+    blocFenetre = `${blocEstimation}
+      <p class="secondaire">Ajoutez une source pour remplacer cette estimation.</p>`;
+  }
+
+  const listeSources = fenetres.length === 0 ? '' : `<ul class="sources">${fenetres.map((f) => {
+    const estRef = statut.reference && statut.reference.id === f.id;
+    const lien = f.url && lienValide(f.url);
+    return `<li>
+      <p><span class="type-source">${esc(f.type)}</span>
+        ${lien ? `<a href="${esc(lien)}" target="_blank" rel="noopener noreferrer">${esc(f.source)}</a>` : esc(f.source)}</p>
+      <p class="secondaire">${f.anneeDebut}–${f.anneeFin} · consultée le ${formaterDate(f.dateConsultation)}</p>
+      ${f.extrait ? `<p class="source-extrait">${esc(f.extrait)}</p>` : ''}
+      <div class="source-actions">
+        <button type="button" class="bouton-lien" data-action="reference" data-id="${f.id}" aria-pressed="${estRef}">
+          ${estRef ? 'Référence ✓' : 'Choisir comme référence'}</button>
+        <button type="button" class="bouton-lien bouton-lien-danger" data-action="supprimer-fenetre" data-id="${f.id}">Supprimer</button>
+      </div></li>`;
+  }).join('')}</ul>`;
+
   racine.innerHTML = `
     ${entete({ titre: 'Fiche vin', retour: '#/cave', action: { libelle: 'Modifier', href: `#/modifier/${id}` } })}
     <article class="page fiche">
+      ${vin.photo instanceof Blob ? `<img class="fiche-photo" src="${adressePhoto(vin.photo)}" alt="Étiquette de ${esc(vin.domaine || vin.cuvee)}">` : ''}
       <div class="fiche-titre">
         <h2 class="fiche-domaine">${esc(vin.domaine || vin.cuvee)}</h2>
         ${vin.domaine && vin.cuvee ? `<p class="fiche-cuvee">${esc(vin.cuvee)}</p>` : ''}
@@ -80,10 +174,12 @@ export async function vueFiche(racine, id) {
         </dl>
       </section>
 
-      <section class="carte-fiche">
+      <section class="carte-fiche fiche-fenetre">
         <h2 class="etiquette-or">Fenêtre de dégustation</h2>
-        <p><span class="pastille-source">Aucune source</span></p>
-        <p class="secondaire">La recherche des sources arrive à une prochaine étape.</p>
+        <p>${pastilleStatut(statut.phase, statut.libelle)}</p>
+        ${blocFenetre}
+        ${listeSources}
+        <button type="button" class="bouton bouton-secondaire" data-action="ajouter-fenetre">Ajouter une fenêtre sourcée</button>
       </section>
 
       <section class="carte-fiche">
@@ -132,6 +228,32 @@ export async function vueFiche(racine, id) {
       if (choix !== 'ok') return;
       await mettreEnCave(id, quantite.valeur);
       toast('Vin mis en cave');
+      rafraichir();
+    }
+
+    if (action === 'ajouter-fenetre') {
+      const fenetre = await saisirFenetre(id);
+      if (!fenetre) return;
+      await ajouterFenetre(fenetre);
+      toast('Fenêtre sourcée ajoutée');
+      rafraichir();
+    }
+
+    if (action === 'reference') {
+      // Un second toucher sur la référence revient au choix automatique.
+      const fenetreId = Number(bouton.dataset.id);
+      const dejaMarquee = fenetres.some((f) => f.id === fenetreId && f.reference);
+      await definirReference(id, dejaMarquee ? null : fenetreId);
+      rafraichir();
+    }
+
+    if (action === 'supprimer-fenetre') {
+      const ok = await confirmer({
+        titre: 'Supprimer cette fenêtre ?', message: 'La fenêtre sourcée sera effacée de ce vin.',
+        libelleOk: 'Supprimer', danger: true
+      });
+      if (!ok) return;
+      await supprimerFenetre(Number(bouton.dataset.id));
       rafraichir();
     }
 

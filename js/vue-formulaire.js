@@ -1,7 +1,49 @@
 // Écran « Ajouter un vin » (saisie manuelle) et « Modifier » (même formulaire, prérempli).
 import { db, ajouterVin, modifierVin } from './db.js';
-import { esc, html, COULEURS } from './util.js';
+import { esc, html, normaliser, adressePhoto, COULEURS } from './util.js';
 import { entete, selecteurQuantite, toast } from './ui.js';
+import { lireCleApi } from './prefs.js';
+import { preparerImage, lireEtiquette, messageErreur, ErreurScan } from './scan.js';
+
+const ICONE_APPAREIL = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l1.5-2.5h7L17 8h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13" r="3.6"/></svg>`;
+
+// Écrit une valeur lue par le scan dans un champ et le marque visuellement.
+// Un champ marqué perd son marqueur dès que l'utilisateur le modifie.
+function remplirChamp(form, nom, valeur) {
+  if (valeur === null || valeur === undefined || String(valeur).trim() === '') return;
+  const champ = form.elements[nom];
+  champ.value = String(valeur).trim();
+  const etiquette = champ.closest('.champ');
+  etiquette.classList.add('champ-scan');
+  champ.addEventListener('input', () => etiquette.classList.remove('champ-scan'), { once: true });
+}
+
+// Reporte le résultat du scan dans le formulaire.
+function prerempli(form, lu) {
+  const texte = (v) => (typeof v === 'string' ? v : '');
+  remplirChamp(form, 'domaine', texte(lu.domaine));
+  // Les mentions (« 1er cru »…) sont ajoutées à la cuvée pour que l'estimation reconnaisse le niveau.
+  const mentions = texte(lu.mentions).trim();
+  let cuvee = texte(lu.cuvee).trim();
+  if (mentions && !normaliser(cuvee).includes(normaliser(mentions))) cuvee = [cuvee, mentions].filter(Boolean).join(' ');
+  remplirChamp(form, 'cuvee', cuvee);
+  remplirChamp(form, 'appellation', texte(lu.appellation));
+  remplirChamp(form, 'region', texte(lu.region));
+  remplirChamp(form, 'pays', texte(lu.pays));
+  if (COULEURS.includes(lu.couleur)) {
+    form.elements.couleur.value = lu.couleur;
+    form.elements.couleur.closest('.champ').classList.add('champ-scan');
+    form.elements.couleur.addEventListener('change', () => form.elements.couleur.closest('.champ').classList.remove('champ-scan'), { once: true });
+  }
+  const millesime = Number(lu.millesime);
+  if (Number.isInteger(millesime) && millesime >= 1900 && millesime <= new Date().getFullYear()) {
+    form.elements.nonMillesime.checked = false;
+    form.elements.millesime.disabled = false;
+    remplirChamp(form, 'millesime', millesime);
+  }
+  remplirChamp(form, 'cepages', texte(lu.cepages));
+  remplirChamp(form, 'notes', texte(lu.remarques));
+}
 
 // Lit et vérifie le formulaire. Renvoie { champs } ou { erreur, champ }.
 function lireFormulaire(form) {
@@ -54,7 +96,20 @@ export async function vueFormulaire(racine, id = null) {
 
   racine.innerHTML = `
     ${entete({ titre: modification ? 'Modifier le vin' : 'Ajouter un vin', retour: modification ? `#/vin/${id}` : '#/cave' })}
-    <form class="page formulaire" novalidate>
+    ${modification ? '' : `
+    <section class="page scan" id="zone-scan">
+      <button type="button" class="bouton bouton-principal bouton-scan" id="bouton-scan">${ICONE_APPAREIL}<span>Scanner l'étiquette</span></button>
+      <input type="file" id="fichier-scan" accept="image/*" hidden>
+      <p class="scan-chargement" id="scan-chargement" role="status" hidden><i class="spinner" aria-hidden="true"></i> Lecture de l'étiquette en cours…</p>
+      <p class="erreur" id="scan-erreur" role="alert"></p>
+      <a href="#/reglages" id="scan-reglages" class="lien-discret" hidden>Ouvrir les Réglages</a>
+      <button type="button" class="lien-discret" id="saisie-manuelle">Saisir à la main</button>
+    </section>`}
+    <div class="page photo-scan" id="zone-photo" hidden>
+      <img id="photo-scan" alt="Photo de l'étiquette">
+      <p class="bandeau-verif" id="bandeau-verif" role="status" hidden>Vérifiez les informations lues sur l'étiquette</p>
+    </div>
+    <form class="page formulaire" novalidate ${modification ? '' : 'hidden'}>
       ${champTexte('domaine', 'Domaine / producteur', vin.domaine, 'autocapitalize="words"')}
       ${champTexte('cuvee', 'Cuvée', vin.cuvee, 'autocapitalize="words"')}
       ${champTexte('appellation', 'Appellation', vin.appellation, 'autocapitalize="words"')}
@@ -118,6 +173,60 @@ export async function vueFormulaire(racine, id = null) {
     return;
   }
 
+  // Scan d'étiquette (ajout seulement).
+  let photo = null; // miniature (Blob) du scan
+  const el = (idElement) => racine.querySelector('#' + idElement);
+  const afficherFormulaire = () => { form.hidden = false; };
+  el('saisie-manuelle').addEventListener('click', () => {
+    afficherFormulaire();
+    form.elements.domaine.focus();
+  });
+  el('bouton-scan').addEventListener('click', () => {
+    el('scan-erreur').textContent = '';
+    el('scan-reglages').hidden = true;
+    // Sans clé ou hors ligne, inutile d'ouvrir l'appareil photo.
+    if (!lireCleApi()) return erreurScan(new ErreurScan('cle'), true);
+    if (!navigator.onLine) return erreurScan(new ErreurScan('hors-ligne'), false);
+    el('fichier-scan').click();
+  });
+
+  function erreurScan(erreur, versReglages) {
+    el('scan-erreur').textContent = messageErreur(erreur);
+    el('scan-reglages').hidden = !versReglages;
+  }
+
+  el('fichier-scan').addEventListener('change', async () => {
+    const fichier = el('fichier-scan').files[0];
+    el('fichier-scan').value = '';
+    if (!fichier) return;
+    el('scan-erreur').textContent = '';
+    el('scan-chargement').hidden = false;
+    el('bouton-scan').disabled = true;
+    try {
+      const image = await preparerImage(fichier);
+      photo = image.miniature;
+      el('photo-scan').src = adressePhoto(photo);
+      el('zone-photo').hidden = false;
+      // Même en cas d'échec ensuite, la photo est gardée et la saisie manuelle reste possible.
+      afficherFormulaire();
+      try {
+        const lu = await lireEtiquette(lireCleApi(), image.base64);
+        prerempli(form, lu);
+        el('bandeau-verif').hidden = false;
+        el('saisie-manuelle').hidden = true;
+        el('bouton-scan').querySelector('span').textContent = 'Scanner une autre étiquette';
+      } catch (erreur) {
+        erreurScan(erreur instanceof ErreurScan ? erreur : new ErreurScan('autre'), false);
+        if (!(erreur instanceof ErreurScan)) console.error('Scan : erreur inattendue', erreur.name);
+      }
+    } catch (erreur) {
+      erreurScan(erreur instanceof ErreurScan ? erreur : new ErreurScan('image'), false);
+    } finally {
+      el('scan-chargement').hidden = true;
+      el('bouton-scan').disabled = false;
+    }
+  });
+
   // Ajout : deux destinations possibles.
   const quantite = selecteurQuantite(1, 1);
   zoneActions.append(
@@ -136,7 +245,7 @@ export async function vueFormulaire(racine, id = null) {
     e.preventDefault();
     const champs = valider();
     if (!champs) return;
-    await ajouterVin(champs, 'cave', { quantite: quantite.valeur, emplacement: form.elements.emplacement.value.trim() });
+    await ajouterVin({ ...champs, photo }, 'cave', { quantite: quantite.valeur, emplacement: form.elements.emplacement.value.trim() });
     toast('Vin ajouté à la cave');
     location.hash = '#/cave';
   });
@@ -144,7 +253,7 @@ export async function vueFormulaire(racine, id = null) {
   zoneActions.querySelector('#bouton-souhaits').addEventListener('click', async () => {
     const champs = valider();
     if (!champs) return;
-    await ajouterVin(champs, 'souhaits');
+    await ajouterVin({ ...champs, photo }, 'souhaits');
     toast('Vin ajouté aux souhaits');
     location.hash = '#/souhaits';
   });

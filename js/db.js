@@ -1,5 +1,6 @@
 // Base de données locale (IndexedDB, via Dexie) et toutes les opérations sur les données.
 import Dexie from '../vendor/dexie.mjs';
+import { lireConservation, ecrireConservation } from './prefs.js';
 
 export const db = new Dexie('apogee');
 
@@ -43,11 +44,12 @@ export async function lireFiche(id) {
 /* ---------- Écriture ---------- */
 
 // Ajoute un vin, et le range tout de suite en cave ou dans les souhaits.
+// champs.photo : miniature (Blob) facultative, issue du scan.
 // destination : 'cave' (avec quantite et emplacement) ou 'souhaits'.
 export async function ajouterVin(champs, destination, { quantite = 1, emplacement = '' } = {}) {
   return db.transaction('rw', db.vins, db.cave, db.souhaits, async () => {
     const vinId = await db.vins.add({
-      ...champs, photo: null, createdAt: maintenant(), updatedAt: maintenant()
+      ...champs, photo: champs.photo || null, createdAt: maintenant(), updatedAt: maintenant()
     });
     if (destination === 'cave') {
       await db.cave.add({ vinId, quantite, emplacement, dateAjout: maintenant() });
@@ -111,12 +113,55 @@ export async function supprimerVin(id) {
   });
 }
 
+/* ---------- Fenêtres sourcées ---------- */
+
+export const ajouterFenetre = (champs) => db.fenetres.add(champs);
+export const supprimerFenetre = (id) => db.fenetres.delete(id);
+
+// Marque une fenêtre comme référence (une seule par vin). fenetreId = null : retour au choix automatique.
+export async function definirReference(vinId, fenetreId) {
+  await db.fenetres.where('vinId').equals(vinId).modify((f) => { f.reference = f.id === fenetreId; });
+}
+
+// Toutes les fenêtres, rangées par vin : { vinId: [fenetre, ...] }.
+export async function fenetresParVin() {
+  const rangees = {};
+  for (const f of await db.fenetres.toArray()) (rangees[f.vinId] ||= []).push(f);
+  return rangees;
+}
+
 /* ---------- Sauvegarde : export / import ---------- */
 
+// Blob <-> data URL (les photos sont stockées en data URL dans le fichier d'export).
+function blobVersDataUrl(blob) {
+  return new Promise((resolve, reject) => {
+    const lecteur = new FileReader();
+    lecteur.onload = () => resolve(lecteur.result);
+    lecteur.onerror = () => reject(lecteur.error);
+    lecteur.readAsDataURL(blob);
+  });
+}
+
+function dataUrlVersBlob(dataUrl) {
+  const m = /^data:([^;,]*)(;base64)?,(.*)$/s.exec(dataUrl);
+  if (!m) return null;
+  const binaire = m[2] ? atob(m[3]) : decodeURIComponent(m[3]);
+  const octets = new Uint8Array(binaire.length);
+  for (let i = 0; i < binaire.length; i++) octets[i] = binaire.charCodeAt(i);
+  return new Blob([octets], { type: m[1] || 'image/jpeg' });
+}
+
+// Format 2 : photos en data URL, réglages non secrets. La clé API n'est jamais exportée.
 export async function construireExport() {
   const data = {};
   for (const nom of TABLES) data[nom] = await db[nom].toArray();
-  return { app: 'apogee', format: 1, exportedAt: maintenant(), data };
+  data.vins = await Promise.all(data.vins.map(async ({ photo, ...vin }) => (
+    photo instanceof Blob ? { ...vin, photoDataUrl: await blobVersDataUrl(photo) } : vin
+  )));
+  return {
+    app: 'apogee', format: 2, exportedAt: maintenant(),
+    reglages: { conservation: lireConservation() }, data
+  };
 }
 
 // Vérifie le contenu d'un fichier de sauvegarde. Renvoie un message d'erreur, ou null si tout va bien.
@@ -124,7 +169,7 @@ export function verifierSauvegarde(obj) {
   if (!obj || typeof obj !== 'object' || obj.app !== 'apogee') {
     return "Ce fichier n'est pas une sauvegarde Apogée.";
   }
-  if (obj.format !== 1) {
+  if (obj.format !== 1 && obj.format !== 2) {
     return `Format de sauvegarde non pris en charge (${obj.format}). Mettez l'app à jour.`;
   }
   if (!obj.data || typeof obj.data !== 'object') return 'La sauvegarde est vide ou abîmée.';
@@ -147,7 +192,15 @@ export async function importerSauvegarde(obj) {
   await db.transaction('rw', db.vins, db.cave, db.souhaits, db.fenetres, db.consommations, async () => {
     for (const nom of TABLES) {
       await db[nom].clear();
-      await db[nom].bulkAdd(obj.data[nom]);
+      let lignes = obj.data[nom];
+      if (nom === 'vins') {
+        // Les data URL redeviennent des Blob.
+        lignes = lignes.map(({ photoDataUrl, ...vin }) => (
+          { ...vin, photo: (typeof photoDataUrl === 'string' && dataUrlVersBlob(photoDataUrl)) || null }
+        ));
+      }
+      await db[nom].bulkAdd(lignes);
     }
   });
+  if (obj.reglages && obj.reglages.conservation) ecrireConservation(obj.reglages.conservation);
 }

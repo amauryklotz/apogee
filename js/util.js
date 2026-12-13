@@ -63,3 +63,20 @@ export function appellationMillesime(vin) {
   const millesime = vin.millesime ? String(vin.millesime) : 'Non millésimé';
   return [vin.appellation, millesime].filter(Boolean).join(' · ');
 }
+
+// Pastille de statut (« À son apogée », etc.). La classe porte la couleur : statut-jeunesse, statut-apogee…
+export function pastilleStatut(phase, libelle) {
+  return `<span class="statut statut-${phase}">${esc(libelle)}</span>`;
+}
+
+// Photos (Blob) affichées via des adresses temporaires, libérées à chaque changement d'écran.
+let adressesPhotos = [];
+export function adressePhoto(blob) {
+  const url = URL.createObjectURL(blob);
+  adressesPhotos.push(url);
+  return url;
+}
+export function libererPhotos() {
+  adressesPhotos.forEach((u) => URL.revokeObjectURL(u));
+  adressesPhotos = [];
+}

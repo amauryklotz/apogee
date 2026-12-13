@@ -1,7 +1,10 @@
 // Écran « Réglages » : sauvegarde (export / import), stockage, version.
 import { db, construireExport, verifierSauvegarde, importerSauvegarde } from './db.js';
 import { entete, confirmer, informer, toast } from './ui.js';
-import { formaterDate, dateDuJour, pluriel } from './util.js';
+import { formaterDate, dateDuJour, pluriel, esc } from './util.js';
+import { CONSERVATION } from './garde.js';
+import { lireConservation, ecrireConservation, lireCleApi, ecrireCleApi, effacerCleApi } from './prefs.js';
+import { testerCle, messageErreur, ErreurScan } from './scan.js';
 import { VERSION } from './version.js';
 
 const CLE_EXPORT = 'apogee.dernierExport';
@@ -114,6 +117,30 @@ export async function vueReglages(racine) {
       </section>
 
       <section class="carte-fiche">
+        <h2 class="etiquette-or">Scan d'étiquette</h2>
+        <label class="champ"><span>Clé API Claude</span>
+          <input type="password" id="cle-api" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="sk-ant-…"></label>
+        <p id="etat-cle" class="secondaire"></p>
+        <div class="actions">
+          <button type="button" class="bouton bouton-principal" id="cle-enregistrer">Enregistrer</button>
+          <button type="button" class="bouton bouton-secondaire" id="cle-tester">Tester la clé</button>
+          <button type="button" class="bouton bouton-danger-discret" id="cle-effacer">Effacer</button>
+        </div>
+        <p id="resultat-cle" role="status"></p>
+        <p class="secondaire">La clé reste sur cet iPhone. Les photos d'étiquette sont envoyées à Anthropic pour être lues. Chaque scan est facturé sur votre compte.</p>
+      </section>
+
+      <section class="carte-fiche">
+        <h2 class="etiquette-or">Conservation</h2>
+        <div class="choix" role="radiogroup" aria-label="Conditions de conservation">
+          ${CONSERVATION.map((c) => `<label class="choix-ligne">
+            <input type="radio" name="conservation" value="${esc(c.id)}" ${c.id === lireConservation() ? 'checked' : ''}>
+            <span>${esc(c.libelle)}</span></label>`).join('')}
+        </div>
+        <p class="secondaire">Plus la cave est chaude, plus le vin vieillit vite : les durées de l'estimation sont raccourcies (−15 % au cellier, −30 % en pièce à vivre). Les fenêtres sourcées ne changent pas.</p>
+      </section>
+
+      <section class="carte-fiche">
         <h2 class="etiquette-or">Stockage</h2>
         <p id="etat-persistance" class="${persistance.ok ? '' : 'secondaire'}">${persistance.texte}</p>
         <p class="secondaire">${pluriel(nbVins, 'vin enregistré', 'vins enregistrés')} sur cet appareil.</p>
@@ -124,6 +151,60 @@ export async function vueReglages(racine) {
         <p>Apogée, version ${VERSION}</p>
       </section>
     </section>`;
+
+  /* Conservation */
+  racine.querySelectorAll('[name=conservation]').forEach((r) => r.addEventListener('change', () => {
+    ecrireConservation(r.value);
+    toast('Conservation enregistrée');
+    preparerExport(); // l'export contient ce réglage
+  }));
+
+  /* Clé API */
+  const champCle = racine.querySelector('#cle-api');
+  const zoneCle = racine.querySelector('#etat-cle');
+  const zoneResultat = racine.querySelector('#resultat-cle');
+  const majEtatCle = () => {
+    zoneCle.textContent = lireCleApi() ? 'Une clé est enregistrée sur cet appareil.' : 'Aucune clé enregistrée.';
+  };
+  majEtatCle();
+
+  racine.querySelector('#cle-enregistrer').addEventListener('click', () => {
+    zoneResultat.textContent = '';
+    const cle = champCle.value.trim();
+    if (!cle) { zoneResultat.className = 'erreur'; zoneResultat.textContent = 'Collez votre clé API avant d\'enregistrer.'; return; }
+    ecrireCleApi(cle);
+    champCle.value = '';
+    majEtatCle();
+    zoneResultat.className = '';
+    toast('Clé enregistrée');
+  });
+
+  racine.querySelector('#cle-effacer').addEventListener('click', () => {
+    effacerCleApi();
+    champCle.value = '';
+    zoneResultat.textContent = '';
+    majEtatCle();
+    toast('Clé effacée');
+  });
+
+  const boutonTest = racine.querySelector('#cle-tester');
+  boutonTest.addEventListener('click', async () => {
+    const cle = champCle.value.trim() || lireCleApi();
+    if (!cle) { zoneResultat.className = 'erreur'; zoneResultat.textContent = 'Aucune clé à tester.'; return; }
+    boutonTest.disabled = true;
+    zoneResultat.className = 'secondaire';
+    zoneResultat.textContent = 'Test en cours…';
+    try {
+      await testerCle(cle);
+      zoneResultat.className = 'succes';
+      zoneResultat.textContent = 'Clé valide';
+    } catch (erreur) {
+      zoneResultat.className = 'erreur';
+      zoneResultat.textContent = messageErreur(erreur instanceof ErreurScan ? erreur : new ErreurScan('autre'));
+    } finally {
+      boutonTest.disabled = false;
+    }
+  });
 
   const zoneEtat = racine.querySelector('#etat-export');
   function majEtatExport() {

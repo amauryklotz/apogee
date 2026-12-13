@@ -1,0 +1,175 @@
+// Scan d'étiquette : réduction de la photo, appel à l'API Claude, lecture de la réponse.
+// La clé API est passée en paramètre et n'est jamais affichée ni journalisée.
+import { COULEURS } from './util.js';
+
+// Modèle utilisé pour lire les étiquettes : à changer ici si besoin.
+export const MODELE = 'claude-sonnet-5-5';
+const URL_API = 'https://api.anthropic.com/v1/messages';
+
+const TAILLE_ENVOI = 1568; // plus grand côté de l'image envoyée
+const TAILLE_MINIATURE = 480; // plus grand côté de la miniature gardée
+
+// Erreur « attendue » avec un type, pour afficher un message clair.
+export class ErreurScan extends Error {
+  constructor(type, statut = null) {
+    super(type);
+    this.type = type; // 'cle' | 'hors-ligne' | 'reseau' | 'invalide' | 'occupe' | 'http' | 'illisible' | 'image'
+    this.statut = statut;
+  }
+}
+
+export function messageErreur(erreur) {
+  switch (erreur && erreur.type) {
+    case 'cle': return "Aucune clé API enregistrée. Ajoutez-la dans les Réglages pour scanner une étiquette.";
+    case 'hors-ligne': return "Vous êtes hors ligne : le scan a besoin d'Internet. Vous pouvez saisir le vin à la main.";
+    case 'reseau': return "Impossible de joindre le service. Vérifiez votre connexion, puis réessayez.";
+    case 'invalide': return 'Clé invalide';
+    case 'occupe': return 'Service occupé, réessayez';
+    case 'illisible': return 'Étiquette non reconnue';
+    case 'image': return "Cette image n'a pas pu être lue. Essayez une autre photo.";
+    case 'http': return `Le service a répondu avec une erreur (code ${erreur.statut}).`;
+    default: return 'Une erreur est survenue pendant le scan.';
+  }
+}
+
+/* ---------- Image ---------- */
+
+// Ouvre l'image en tenant compte de l'orientation EXIF.
+async function ouvrirImage(fichier) {
+  if (window.createImageBitmap) {
+    try {
+      return await createImageBitmap(fichier, { imageOrientation: 'from-image' });
+    } catch { /* on essaie avec une balise <img> */ }
+  }
+  const url = URL.createObjectURL(fichier);
+  try {
+    const img = new Image();
+    img.src = url;
+    await img.decode();
+    return img;
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
+// Dessine l'image réduite (plus grand côté = max) dans un canvas.
+function dessinerReduit(image, max) {
+  const largeur = image.width;
+  const hauteur = image.height;
+  const echelle = Math.min(1, max / Math.max(largeur, hauteur));
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.max(1, Math.round(largeur * echelle));
+  canvas.height = Math.max(1, Math.round(hauteur * echelle));
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#fff'; // fond blanc pour les images transparentes
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
+  return canvas;
+}
+
+const versBlob = (canvas, qualite) => new Promise((resolve, reject) => {
+  canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('encodage impossible'))), 'image/jpeg', qualite);
+});
+
+// Renvoie { base64 (image à envoyer, sans l'en-tête data:), miniature (Blob JPEG) }.
+export async function preparerImage(fichier) {
+  let image;
+  try {
+    image = await ouvrirImage(fichier);
+  } catch {
+    throw new ErreurScan('image');
+  }
+  try {
+    const grande = dessinerReduit(image, TAILLE_ENVOI);
+    const base64 = grande.toDataURL('image/jpeg', 0.85).split(',')[1];
+    const miniature = await versBlob(dessinerReduit(image, TAILLE_MINIATURE), 0.8);
+    return { base64, miniature };
+  } catch {
+    throw new ErreurScan('image');
+  } finally {
+    if (image.close) image.close();
+  }
+}
+
+/* ---------- Appel à l'API ---------- */
+
+async function appeler(cle, corps) {
+  if (!navigator.onLine) throw new ErreurScan('hors-ligne');
+  let reponse;
+  try {
+    reponse = await fetch(URL_API, {
+      method: 'POST',
+      headers: {
+        'x-api-key': cle,
+        'anthropic-version': '2023-06-01',
+        'content-type': 'application/json',
+        'anthropic-dangerous-direct-browser-access': 'true'
+      },
+      body: JSON.stringify(corps)
+    });
+  } catch {
+    throw new ErreurScan('reseau');
+  }
+  if (reponse.status === 401) throw new ErreurScan('invalide', 401);
+  if (reponse.status === 429 || reponse.status === 529) throw new ErreurScan('occupe', reponse.status);
+  if (!reponse.ok) throw new ErreurScan('http', reponse.status);
+  try {
+    return await reponse.json();
+  } catch {
+    throw new ErreurScan('illisible');
+  }
+}
+
+// Premier bloc « text » de la réponse.
+const premierTexte = (reponse) => {
+  const bloc = Array.isArray(reponse && reponse.content) ? reponse.content.find((b) => b.type === 'text') : null;
+  return bloc ? String(bloc.text || '') : '';
+};
+
+// Vérifie la clé avec une requête minuscule. Renvoie normalement sans erreur si la clé est valide.
+export async function testerCle(cle) {
+  await appeler(cle, {
+    model: MODELE, max_tokens: 16,
+    messages: [{ role: 'user', content: 'Réponds simplement : OK' }]
+  });
+}
+
+const CONSIGNE = `Tu lis l'étiquette d'une bouteille de vin sur la photo.
+Réponds uniquement par un objet JSON, sans aucun autre texte, avec exactement ces clés :
+"domaine", "cuvee", "appellation", "region", "pays", "couleur", "millesime", "cepages", "mentions", "remarques".
+- Recopie ce qui est lisible sur l'étiquette, sans rien inventer.
+- Mets null pour un champ illisible ou absent.
+- "couleur" : une seule de ces valeurs exactes : ${COULEURS.map((c) => `"${c}"`).join(', ')}. Ne la déduis que si l'étiquette ou l'appellation la rend évidente, sinon null.
+- "millesime" : l'année en nombre entier (par exemple 2016), ou null.
+- "mentions" : classement ou mentions particulières (« Grand Cru Classé », « 1er cru », « vendanges tardives », etc.).
+- "remarques" : tout élément utile non classé ailleurs (très court), ou null.`;
+
+// Extrait le premier objet {…} du texte et le lit. Renvoie null si illisible.
+export function extraireJson(texte) {
+  const debut = texte.indexOf('{');
+  const fin = texte.lastIndexOf('}');
+  if (debut === -1 || fin <= debut) return null;
+  try {
+    const obj = JSON.parse(texte.slice(debut, fin + 1));
+    return obj && typeof obj === 'object' && !Array.isArray(obj) ? obj : null;
+  } catch {
+    return null;
+  }
+}
+
+// Envoie l'image à Claude et renvoie les champs lus (objet), ou lève une ErreurScan.
+export async function lireEtiquette(cle, base64) {
+  const reponse = await appeler(cle, {
+    model: MODELE, max_tokens: 1024,
+    messages: [{
+      role: 'user',
+      content: [
+        { type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: base64 } },
+        { type: 'text', text: CONSIGNE }
+      ]
+    }]
+  });
+  const obj = extraireJson(premierTexte(reponse));
+  if (!obj) throw new ErreurScan('illisible');
+  return obj;
+}

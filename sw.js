@@ -1,7 +1,7 @@
 // Service worker d'Apogée : fait fonctionner l'app hors-ligne.
 // Pour publier une nouvelle version : changer le numéro ci-dessous (apogee-v2, v3...)
 // et republier. Les anciens caches sont supprimés à l'activation.
-const CACHE = 'apogee-v1';
+const CACHE = 'apogee-v2';
 
 // Tous les fichiers de l'app (chemins relatifs à ce fichier, donc valables sous /apogee/).
 const FICHIERS = [
@@ -15,6 +15,11 @@ const FICHIERS = [
   './js/ui.js',
   './js/util.js',
   './js/version.js',
+  './js/garde.js',
+  './js/estimation.js',
+  './js/frise.js',
+  './js/prefs.js',
+  './js/scan.js',
   './js/vue-liste.js',
   './js/vue-formulaire.js',
   './js/vue-fiche.js',
@@ -68,7 +73,10 @@ self.addEventListener('message', (event) => {
 self.addEventListener('fetch', (event) => {
   const requete = event.request;
   if (requete.method !== 'GET') return;
-  if (new URL(requete.url).origin !== self.location.origin) return;
+  const url = new URL(requete.url);
+  // Les appels à l'API Anthropic (scan) ne passent jamais par le cache : on ne les intercepte pas.
+  if (url.hostname === 'api.anthropic.com') return;
+  if (url.origin !== self.location.origin) return;
 
   event.respondWith(
     caches.match(requete, { ignoreSearch: true }).then((reponse) => {

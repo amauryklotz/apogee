@@ -2,9 +2,10 @@
 import { esc, html } from './util.js';
 
 // Affiche une feuille en bas d'écran (élément <dialog>) et attend le choix de l'utilisateur.
+// erreur : message d'erreur facultatif, affiché en rouge. corps : élément DOM facultatif.
 // boutons : [{ id, libelle, style: 'principal' | 'danger' | 'secondaire' }]
 // Renvoie l'id du bouton choisi, ou null si la feuille est fermée sans choix.
-export function feuille({ titre, message = '', corps = null, boutons }) {
+export function feuille({ titre, message = '', erreur = '', corps = null, boutons }) {
   return new Promise((resolve) => {
     const d = document.createElement('dialog');
     d.className = 'feuille';
@@ -13,6 +14,7 @@ export function feuille({ titre, message = '', corps = null, boutons }) {
       <div class="feuille-contenu">
         <h2 id="feuille-titre">${esc(titre)}</h2>
         ${message ? `<p class="feuille-message">${esc(message)}</p>` : ''}
+        ${erreur ? `<p class="erreur" role="alert">${esc(erreur)}</p>` : ''}
         <div class="feuille-corps"></div>
         <div class="feuille-actions"></div>
       </div>`;
