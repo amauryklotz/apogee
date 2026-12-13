@@ -7,6 +7,7 @@ import { vueFiche } from './vue-fiche.js';
 import { vueReglages, exportEnRetard } from './vue-reglages.js';
 import { db } from './db.js';
 import { libererPhotos } from './util.js';
+import { lancerCompletion } from './completion.js';
 
 const racine = document.getElementById('vue');
 
@@ -102,3 +103,4 @@ async function enregistrerServiceWorker() {
 naviguer();
 demanderPersistance();
 enregistrerServiceWorker();
+lancerCompletion(); // complète en arrière-plan les fiches incomplètes (clé et réglage requis)

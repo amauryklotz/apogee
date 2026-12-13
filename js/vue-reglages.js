@@ -3,7 +3,8 @@ import { db, construireExport, verifierSauvegarde, importerSauvegarde } from './
 import { entete, confirmer, informer, toast } from './ui.js';
 import { formaterDate, dateDuJour, pluriel, esc } from './util.js';
 import { CONSERVATION } from './garde.js';
-import { lireConservation, ecrireConservation, lireCleApi, ecrireCleApi, effacerCleApi } from './prefs.js';
+import { lireConservation, ecrireConservation, lireCleApi, ecrireCleApi, effacerCleApi, lireCompletionAuto, ecrireCompletionAuto } from './prefs.js';
+import { lancerCompletion, vinsACompleter } from './completion.js';
 import { testerCle, messageErreur, ErreurScan } from './scan.js';
 import { listerRangements, totalPlaces, deplacerRangement, TYPES_RANGEMENT } from './rangements.js';
 import { VERSION } from './version.js';
@@ -144,6 +145,11 @@ export async function vueReglages(racine) {
         </div>
         <p id="resultat-cle" role="status"></p>
         <p class="secondaire">La clé reste sur cet iPhone. Les photos d'étiquette sont envoyées à Anthropic pour être lues. Chaque scan est facturé sur votre compte.</p>
+        <label class="case"><input type="checkbox" id="completion-auto" ${lireCompletionAuto() ? 'checked' : ''}>
+          <span>Compléter automatiquement les fiches incomplètes</span></label>
+        <p class="secondaire">Cépages, région, pays et couleur manquants sont déduits au démarrage et après chaque enregistrement, puis marqués « déduit ». Chaque complétion est un petit appel facturé sur votre compte.</p>
+        <button type="button" class="bouton bouton-secondaire" id="completer-maintenant">Compléter maintenant les fiches incomplètes</button>
+        <p id="resultat-completion" role="status" class="secondaire"></p>
       </section>
 
       <section class="carte-fiche">
@@ -190,6 +196,22 @@ export async function vueReglages(racine) {
   };
   majEtatCle();
 
+  racine.querySelector('#completion-auto').addEventListener('change', (e) => ecrireCompletionAuto(e.target.checked));
+  racine.querySelector('#completer-maintenant').addEventListener('click', async () => {
+    const sortie = racine.querySelector('#resultat-completion');
+    sortie.textContent = '';
+    if (!lireCleApi()) { sortie.textContent = 'Enregistrez d\u2019abord une clé API.'; return; }
+    const vins = await vinsACompleter();
+    if (!vins.length) { sortie.textContent = 'Aucune fiche incomplète à compléter.'; return; }
+    const oui = await confirmer({
+      titre: 'Compléter les fiches ?',
+      message: `${vins.length} ${vins.length > 1 ? 'vins' : 'vin'} à compléter : un appel facturé sur votre compte par vin.`,
+      libelleOk: 'Compléter'
+    });
+    if (!oui) return;
+    const r = await lancerCompletion({ limite: null, force: true });
+    if (document.contains(sortie)) sortie.textContent = r.erreur ? messageErreur(r.erreur) : (r.completes ? '' : (r.traites ? 'Aucune information fiable trouvée.' : 'Aucune fiche traitée.'));
+  });
   racine.querySelector('#cle-enregistrer').addEventListener('click', () => {
     zoneResultat.textContent = '';
     const cle = champCle.value.trim();

@@ -61,7 +61,9 @@ async function dessiner(zone) {
   const pas = Math.floor((largeurUtile > 0 ? largeurUtile : 322) / colonnes);
   const diametre = Math.min(56, Math.max(36, pas - 4));
   const cellule = diametre + 4;
-  const styleGrille = `--colonnes:${colonnes};--cell:${cellule}px;--d:${diametre}px`;
+  const styleCadre = `--facade:${colonnes};--cell:${cellule}px;--d:${diametre}px`;
+  // Rangées égales : P places, au plus « facade » par rangée (10 places, facade 7 : 5 + 5).
+  const colonnesDe = (P) => Math.ceil(P / Math.ceil(P / colonnes));
 
   // Bandeau de mode (placement ou déplacement).
   let bandeau = '';
@@ -96,7 +98,7 @@ async function dessiner(zone) {
       return `<button type="button" class="place place-occupee${surligne}" style="${style}" data-e="${e}" data-p="${p}" data-pos="${pos.id}"
         aria-label="${esc(emplacement)} : ${esc(nomVin(vin))} ${vin.millesime || ''}"></button>`;
     }).join('');
-    return `<div class="etagere"><p class="etagere-nom">${esc(nomEtagere(rangement, e))}</p><div class="etagere-places" style="${styleGrille}">${cases}</div></div>`;
+    return `<div class="etagere" style="${styleCadre}"><p class="etagere-nom">${esc(nomEtagere(rangement, e))}</p><div class="etagere-places" style="--colonnes:${colonnesDe(rangement.etageres[e].places)}">${cases}</div></div>`;
   }).join('');
 
   zone.innerHTML = `

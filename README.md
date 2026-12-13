@@ -37,6 +37,8 @@ La clé est stockée **uniquement sur l'iPhone** (`localStorage`). Elle n'est ja
 
 Le bouton **Compléter les champs manquants** (formulaire d'ajout ou de modification, visible seulement si une clé est enregistrée) demande à Claude de déduire, à partir de ce qui est déjà saisi, les champs encore vides (appellation, région, pays, couleur, cépages). Les champs déjà remplis ne sont jamais modifiés ; le millésime, le domaine et la cuvée ne sont jamais déduits.
 
+**Complétion automatique** : au démarrage et après chaque enregistrement d'un vin, les fiches auxquelles il manque cépages, région, pays ou couleur sont complétées en arrière-plan (15 vins au plus par démarrage, un appel facturé par vin, champs vides seulement). Les champs déduits sont marqués « déduit » sur la fiche ; les modifier à la main retire la mention. Interrupteur et bouton « Compléter maintenant » dans Réglages > Scan d'étiquette. Ça s'arrête à la première erreur de clé ou de crédit.
+
 ## Fenêtre de dégustation
 
 Chaque vin affiche un statut : **En garde**, **Prêt à boire**, **À son apogée**, **À boire vite** ou **Passé**.
@@ -55,7 +57,7 @@ Chaque vin affiche un statut : **En garde**, **Prêt à boire**, **À son apogé
 Règles : une place ne contient qu'une bouteille, et un vin ne peut pas avoir plus de places que de bouteilles en cave. Si vous réduisez un rangement, les bouteilles hors limites deviennent « non placées » (après confirmation).
 Le fichier `js/modeles-caves.js` contient le catalogue de modèles (marque, modèle, capacité, nombre de clayettes, lien vers la fiche du fabricant). Quand la répartition par étagère n'est pas connue, l'app répartit la capacité à parts égales et met le reste dans la dernière étagère (« Bas / zone de stockage ») : à ajuster. Les étagères très larges passent à la ligne sur le plan.
 
-Largeur du plan : le champ **Bouteilles de front (largeur)** (1 à 20) fixe le nombre de colonnes, identique pour toutes les étagères. Par défaut : 7, ou moins si les étagères ont moins de places. Les étagères sont toujours nommées « Étagère 1, 2… » de haut en bas, sauf si vous saisissez un nom.
+Largeur du plan : le champ **Bouteilles de front (largeur)** (1 à 20) fixe le nombre maximum de bouteilles par rangée et la taille des cercles, identiques pour toutes les étagères ; les bouteilles d'une étagère sont réparties en rangées égales et centrées (10 places, façade 7 : 5 + 5). Par défaut : 7. Les étagères sont toujours nommées « Étagère 1, 2… » de haut en bas, sauf si vous saisissez un nom.
 
 ## Statistiques et valeur de la cave
 

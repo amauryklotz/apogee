@@ -3,6 +3,7 @@ import { db, ajouterVin, modifierVin } from './db.js';
 import { esc, html, normaliser, adressePhoto, lirePrix, COULEURS } from './util.js';
 import { entete, selecteurQuantite, toast } from './ui.js';
 import { lireCleApi } from './prefs.js';
+import { lancerCompletion } from './completion.js';
 import { preparerImage, lireEtiquette, completerChamps, messageErreur, ErreurScan } from './scan.js';
 
 const ICONE_APPAREIL = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l1.5-2.5h7L17 8h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13" r="3.6"/></svg>`;
@@ -99,10 +100,15 @@ function lireFormulaire(form) {
     millesime = Number(texte);
   }
 
+  // Origines : les champs encore marqués « déduit » (non modifiés à la main) sont notés sur le vin.
+  const origines = {};
+  for (const nom of ['appellation', 'region', 'pays', 'couleur', 'cepages']) {
+    if (form.elements[nom].closest('.champ').classList.contains('champ-deduit')) origines[nom] = 'deduit';
+  }
   return {
     champs: {
       domaine, cuvee, appellation: v('appellation'), region: v('region'), pays: v('pays'),
-      couleur: form.elements.couleur.value, millesime, cepages: v('cepages'), notes: v('notes')
+      couleur: form.elements.couleur.value, millesime, cepages: v('cepages'), notes: v('notes'), origines
     }
   };
 }
@@ -186,6 +192,11 @@ export async function vueFormulaire(racine, id = null) {
     if (form.elements.nonMillesime.checked) form.elements.millesime.value = '';
   });
 
+  // Modification : les champs déduits plus tôt portent leur marqueur.
+  if (modification && vin.origines) {
+    for (const [nom, o] of Object.entries(vin.origines)) if (o === 'deduit' && form.elements[nom] && form.elements[nom].value) marquer(form, nom, 'deduit');
+  }
+
   // Couleur « libre » : à l'ajout, tant que l'utilisateur n'y a pas touché ; jamais en modification.
   let couleurTouchee = modification;
   form.elements.couleur.addEventListener('change', () => { couleurTouchee = true; });
@@ -248,6 +259,7 @@ export async function vueFormulaire(racine, id = null) {
         prixAchat = prix.valeur;
       }
       await modifierVin(id, champs, emplacement, prixAchat);
+      lancerCompletion({ limite: 15 }); // en arrière-plan, sans attendre
       toast('Modifications enregistrées');
       location.hash = `#/vin/${id}`;
     });
@@ -339,6 +351,7 @@ export async function vueFormulaire(racine, id = null) {
     });
     toast('Vin ajouté à la cave');
     location.hash = '#/cave';
+    lancerCompletion({ limite: 15 }); // en arrière-plan
   });
 
   zoneActions.querySelector('#bouton-souhaits').addEventListener('click', async () => {
@@ -347,5 +360,6 @@ export async function vueFormulaire(racine, id = null) {
     await ajouterVin({ ...champs, photo }, 'souhaits');
     toast('Vin ajouté aux souhaits');
     location.hash = '#/souhaits';
+    lancerCompletion({ limite: 15 });
   });
 }

@@ -53,7 +53,7 @@ export async function vueRangement(racine, id = null) {
       <p class="secondaire" id="total-places"></p>
       <label class="champ"><span>Bouteilles de front (largeur), 1 à ${MAX_FACADE}</span>
         <input type="text" name="facade" inputmode="numeric" maxlength="2" autocomplete="off" value="${facadeDepart}"></label>
-      <p class="secondaire">Nombre de bouteilles côte à côte sur une rangée : toutes les étagères ont la même largeur. Avec moins de bouteilles par étagère, le plan montre moins de rangées, pas des rangées plus courtes.</p>
+      <p class="secondaire">Nombre maximum de bouteilles côte à côte sur une rangée. Les bouteilles d'une étagère sont réparties en rangées égales.</p>
       <button type="button" class="lien-discret" id="bouton-perso" aria-expanded="false">Personnaliser étagère par étagère</button>
       <div id="perso" class="perso" hidden></div>
       <p class="erreur" role="alert" id="erreur"></p>

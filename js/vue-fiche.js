@@ -83,8 +83,8 @@ async function saisirFenetre(vinId) {
   }
 }
 
-const ligneDetail = (libelle, valeur) => valeur
-  ? `<div class="detail"><dt>${libelle}</dt><dd>${esc(valeur)}</dd></div>` : '';
+const ligneDetail = (libelle, valeur, deduit = false) => valeur
+  ? `<div class="detail"><dt>${libelle}</dt><dd>${esc(valeur)}${deduit ? ' <span class="mention-deduit">déduit</span>' : ''}</dd></div>` : '';
 
 export async function vueFiche(racine, id) {
   const fiche = await lireFiche(id);
@@ -95,6 +95,7 @@ export async function vueFiche(racine, id) {
     return;
   }
   const { vin, cave, souhait, consommations, fenetres } = fiche;
+  const origine = vin.origines || {}; // champs déduits par l'IA
   const emplacements = cave ? await positionsDuVin(id) : [];
   const rangements = cave ? await listerRangements() : [];
   const nonPlacees = cave ? Math.max(0, cave.quantite - emplacements.length) : 0;
@@ -218,7 +219,7 @@ export async function vueFiche(racine, id) {
       <div class="fiche-titre">
         <h2 class="fiche-domaine">${esc(vin.domaine || vin.cuvee)}</h2>
         ${vin.domaine && vin.cuvee ? `<p class="fiche-cuvee">${esc(vin.cuvee)}</p>` : ''}
-        <p class="fiche-couleur">${pastille(vin.couleur)} <span>${esc(vin.couleur)}</span></p>
+        <p class="fiche-couleur">${pastille(vin.couleur)} <span>${esc(vin.couleur)}</span>${origine.couleur === 'deduit' ? ' <span class="mention-deduit">déduit</span>' : ''}</p>
       </div>
 
       ${blocCave}${blocEmplacements}${blocSouhait}${blocAucun}
@@ -226,11 +227,11 @@ export async function vueFiche(racine, id) {
       <section class="carte-fiche">
         <h2 class="etiquette-or">Détails</h2>
         <dl class="details">
-          ${ligneDetail('Appellation', vin.appellation)}
-          ${ligneDetail('Région', vin.region)}
-          ${ligneDetail('Pays', vin.pays)}
+          ${ligneDetail('Appellation', vin.appellation, origine.appellation === 'deduit')}
+          ${ligneDetail('Région', vin.region, origine.region === 'deduit')}
+          ${ligneDetail('Pays', vin.pays, origine.pays === 'deduit')}
           ${ligneDetail('Millésime', vin.millesime ? String(vin.millesime) : 'Non millésimé')}
-          ${ligneDetail('Cépages', vin.cepages)}
+          ${ligneDetail('Cépages', vin.cepages, origine.cepages === 'deduit')}
           ${ligneDetail('Notes', vin.notes)}
         </dl>
       </section>
