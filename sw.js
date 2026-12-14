@@ -1,7 +1,7 @@
 // Service worker d'Apogée : fait fonctionner l'app hors-ligne.
 // Pour publier une nouvelle version : changer le numéro ci-dessous (apogee-v2, v3...)
 // et republier. Les anciens caches sont supprimés à l'activation.
-const CACHE = 'apogee-v8';
+const CACHE = 'apogee-v9';
 
 // Tous les fichiers de l'app (chemins relatifs à ce fichier, donc valables sous /apogee/).
 const FICHIERS = [
@@ -31,7 +31,9 @@ const FICHIERS = [
   './js/vue-plan3d.js',
   './js/vue-rangement.js',
   './js/vue-stats.js',
-  './js/vue-liste.js',
+  './js/vue-vins.js',
+  './js/vue-historique.js',
+  './js/nav.js',
   './js/vue-formulaire.js',
   './js/vue-fiche.js',
   './js/vue-reglages.js',

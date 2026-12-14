@@ -6,6 +6,7 @@ import {
 import { esc, html, pastille, pastilleStatut, adressePhoto, formaterDate, dateDuJour, pluriel, formaterEuros, formaterDegre, formaterContenance } from './util.js';
 import { positionsDuVin, listerRangements, nomEtagere } from './rangements.js';
 import { ouvrirPlan } from './vue-plan.js';
+import { retourOrigine } from './nav.js';
 import { estimerPrix } from './prix.js';
 import { completerVin } from './completion.js';
 import { lireCleApi } from './prefs.js';
@@ -90,9 +91,9 @@ const ligneDetail = (libelle, valeur, deduit = false) => valeur
 export async function vueFiche(racine, id) {
   const fiche = await lireFiche(id);
   if (!fiche) {
-    racine.innerHTML = `${entete({ titre: 'Vin introuvable', retour: '#/cave' })}
+    racine.innerHTML = `${entete({ titre: 'Vin introuvable', retour: '#/vins' })}
       <section class="page"><div class="etat-vide"><p>Ce vin n'existe plus.</p>
-      <a class="bouton bouton-principal" href="#/cave">Retour à la cave</a></div></section>`;
+      <a class="bouton bouton-principal" href="#/vins">Retour à mes vins</a></div></section>`;
     return;
   }
   const { vin, cave, souhait, consommations, fenetres } = fiche;
@@ -118,7 +119,7 @@ export async function vueFiche(racine, id) {
 
   const blocSouhait = souhait ? `
     <section class="carte-fiche">
-      <h2 class="etiquette-or">Dans mes souhaits</h2>
+      <h2 class="etiquette-or">Dans mes envies</h2>
       ${souhait.note ? `<p>${esc(souhait.note)}</p>` : ''}
       <p class="secondaire">Ajouté le ${formaterDate(souhait.dateAjout)}</p>
       <div class="actions">
@@ -126,14 +127,14 @@ export async function vueFiche(racine, id) {
       </div>
     </section>` : '';
 
-  // Vin ni en cave ni en souhaits (par exemple toutes les bouteilles sont bues).
+  // Vin ni en cave ni dans les envies (par exemple toutes les bouteilles sont bues).
   const blocAucun = !cave && !souhait ? `
     <section class="carte-fiche">
       <h2 class="etiquette-or">Hors cave</h2>
       <p class="secondaire">Ce vin n'est plus en cave. Il reste dans l'historique.</p>
       <div class="actions">
         <button type="button" class="bouton bouton-principal" data-action="passer-en-cave">Remettre en cave</button>
-        <button type="button" class="bouton bouton-secondaire" data-action="aux-souhaits">Ajouter aux souhaits</button>
+        <button type="button" class="bouton bouton-secondaire" data-action="aux-souhaits">Ajouter aux envies</button>
       </div>
     </section>` : '';
 
@@ -216,7 +217,7 @@ export async function vueFiche(racine, id) {
   }).join('')}</ul>`;
 
   racine.innerHTML = `
-    ${entete({ titre: 'Fiche vin', retour: '#/cave', action: { libelle: 'Modifier', href: `#/modifier/${id}` } })}
+    ${entete({ titre: 'Fiche vin', retour: retourOrigine(), action: { libelle: 'Modifier', href: `#/modifier/${id}` } })}
     <article class="page fiche">
       ${vin.photo instanceof Blob ? `<img class="fiche-photo" src="${adressePhoto(vin.photo)}" alt="Étiquette de ${esc(vin.domaine || vin.cuvee)}">` : ''}
       <div class="fiche-titre">
@@ -408,7 +409,7 @@ export async function vueFiche(racine, id) {
       if (!ok) return;
       await supprimerVin(id);
       toast('Vin supprimé');
-      location.hash = '#/cave';
+      location.hash = '#/vins';
     }
   });
 }

@@ -2,6 +2,7 @@
 import { db, ajouterVin, modifierVin } from './db.js';
 import { esc, html, adressePhoto, lirePrix, lireNombre, COULEURS } from './util.js';
 import { entete, selecteurQuantite, toast } from './ui.js';
+import { retourOrigine } from './nav.js';
 import { lireCleApi } from './prefs.js';
 import { preparerImage, lireEtiquette, completerChamps, messageErreur, ErreurScan } from './scan.js';
 
@@ -156,7 +157,7 @@ export async function vueFormulaire(racine, id = null) {
 
   if (modification) {
     const existant = await db.vins.get(id);
-    if (!existant) { location.hash = '#/cave'; return; }
+    if (!existant) { location.hash = '#/vins'; return; }
     vin = existant;
     ligneCave = await db.cave.where('vinId').equals(id).first();
     nonMillesime = vin.millesime === null;
@@ -168,7 +169,7 @@ export async function vueFormulaire(racine, id = null) {
   const contenanceChoisie = contenanceConnue ? vin.contenance : null;
 
   racine.innerHTML = `
-    ${entete({ titre: modification ? 'Modifier le vin' : 'Ajouter un vin', retour: modification ? `#/vin/${id}` : '#/cave' })}
+    ${entete({ titre: modification ? 'Modifier le vin' : 'Ajouter un vin', retour: modification ? `#/vin/${id}` : retourOrigine() })}
     ${modification ? '' : `
     <section class="page scan" id="zone-scan">
       <button type="button" class="bouton bouton-principal bouton-scan" id="bouton-scan">${ICONE_APPAREIL}<span>Scanner l'étiquette</span></button>
@@ -395,7 +396,7 @@ export async function vueFormulaire(racine, id = null) {
         <input type="text" name="prixAchat" inputmode="decimal" placeholder="ex. 24,50" autocomplete="off"></label>
       <button type="submit" class="bouton bouton-principal">Ajouter à la cave</button>
     </div>`),
-    html('<button type="button" id="bouton-souhaits" class="bouton bouton-secondaire">Ajouter aux souhaits</button>')
+    html('<button type="button" id="bouton-souhaits" class="bouton bouton-secondaire">Ajouter à mes envies</button>')
   );
   zoneActions.querySelector('#place-quantite').replaceWith(quantite);
 
@@ -409,14 +410,14 @@ export async function vueFormulaire(racine, id = null) {
       quantite: quantite.valeur, emplacement: form.elements.emplacement.value.trim(), prixAchat: prix.valeur
     });
     toast('Vin ajouté à la cave');
-    location.hash = '#/cave';
+    location.hash = '#/vins';
   });
 
   zoneActions.querySelector('#bouton-souhaits').addEventListener('click', async () => {
     const champs = valider();
     if (!champs) return;
     await ajouterVin({ ...champs, photo }, 'souhaits');
-    toast('Vin ajouté aux souhaits');
-    location.hash = '#/souhaits';
+    toast('Vin ajouté à mes envies');
+    location.hash = '#/vins/envies';
   });
 }

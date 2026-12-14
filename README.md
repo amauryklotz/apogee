@@ -1,11 +1,20 @@
 # Apogée — ma cave à vin virtuelle
 
 Application web progressive (PWA) pour iPhone. Pas de serveur, pas d'étape de build : ce sont des fichiers statiques.
-Les données (vins, cave, souhaits, historique, photos d'étiquettes) sont stockées **uniquement sur l'appareil** (IndexedDB).
+Les données (vins, cave, envies, historique, photos d'étiquettes) sont stockées **uniquement sur l'appareil** (IndexedDB).
+
+## Nouveautés 1.5.0
+
+- **Nouvel onglet Vins**, qui remplace Souhaits dans la barre du bas (Cave, Vins, +, Stats, Réglages). Un contrôle segmenté en haut propose **Historique · Mes vins · Mes envies** ; toucher l'onglet Vins ouvre toujours **Mes vins**.
+  - **Mes vins** (`#/vins`) : la liste de la cave, avec recherche, filtres et tri. Le bouton retour d'une fiche ramène au sous-onglet d'origine, avec la recherche et le filtre.
+  - **Historique** (`#/vins/historique`) : toutes les bouteilles bues, de la plus récente à la plus ancienne, regroupées par mois, avec la date, la couleur, le vin et la note de dégustation. Toucher une ligne ouvre la fiche du vin, même s'il n'en reste plus en cave. Un total indique le nombre de bouteilles bues et « dont X ce mois-ci ».
+  - **Mes envies** (`#/vins/envies`) : les vins que l'on aimerait acheter (ex-« Souhaits »). Les anciennes adresses `#/souhaits` redirigent ici. Le nom de la table (`souhaits`) et le format d'export ne changent pas.
+- **Cave = le plan** : l'onglet Cave affiche directement le plan (plus de sélecteur Liste / Plan). La liste est dans Vins > Mes vins ; l'ancienne adresse `#/cave/plan` mène à `#/cave`.
+- Les statistiques ouvrent maintenant Mes vins avec la recherche préremplie.
 
 ## Nouveautés 1.4.0
 
-- **Vue 3D du plan** : dans Cave > Plan, le sélecteur propose « Face · 3D ». Le rangement s'affiche en 3D (Three.js), que l'on fait pivoter et zoomer au doigt. **Elle exige iOS 16.4 ou plus**, car elle repose sur un import map (`<script type="importmap">`) ; sur un iOS plus ancien, la vue de face reste disponible. Le code est dans `js/vue-plan3d.js` et `css/plan3d.css`.
+- **Vue 3D du plan** : dans Cave, le sélecteur propose « Face · 3D ». Le rangement s'affiche en 3D (Three.js), que l'on fait pivoter et zoomer au doigt. **Elle exige iOS 16.4 ou plus**, car elle repose sur un import map (`<script type="importmap">`) ; sur un iOS plus ancien, la vue de face reste disponible. Le code est dans `js/vue-plan3d.js` et `css/plan3d.css`.
 - **Fiche vin enrichie** : nouveaux champs degré d'alcool, contenance, classement, élevage, certification, température de service et accords mets-vins. Le scan les lit sur l'étiquette (la température et les accords sont déduits) et ne remplit plus « Notes ». « Actualiser » et le bouton groupé de complétion déduisent aussi la température, les accords et le degré ; les fiches déjà complétées redeviennent candidates une fois. La fiche n'affiche plus « Notes » (le champ reste dans le formulaire, tout en bas).
 - **Statistiques en proportion du total** : chaque barre indique « n · x % » (part du nombre total de bouteilles) et a un contour contrasté.
 - **Licence de Three.js** : Three.js 0.180.0 est embarqué dans `vendor/` (`three.module.min.js`, `three.core.min.js`, `OrbitControls.js`) sous licence MIT ; le texte de la licence est dans `vendor/three-LICENSE.txt`.
@@ -53,12 +62,12 @@ Chaque vin affiche un statut : **En garde**, **Prêt à boire**, **À son apogé
 - **Estimation** : calculée sur l'appareil à partir de l'appellation, de son niveau (« grand cru classé », « 1er cru »…), du millésime et des conditions de conservation. Elle est toujours présentée comme une *estimation*, avec son explication. Les repères viennent de `js/garde.js` (ordres de grandeur d'usage courant, à adapter) ; le calcul est dans `js/estimation.js`.
 - **Conservation** : Réglages > Ma cave > Conservation (cave, cellier, pièce à vivre). Une cave plus chaude raccourcit les durées estimées.
 - **Fenêtre sourcée** : sur la fiche d'un vin, « Ajouter une fenêtre sourcée » (fiche du domaine, guide, critique…) avec la source, deux années, un lien et un extrait facultatifs. Une fenêtre sourcée remplace l'estimation pour le statut. Si plusieurs existent, l'app prend celle que vous avez marquée « référence », sinon Domaine, puis Guide ou critique, puis Autre.
-- Dans **Cave** : filtres « Tous · À boire · En garde » et un bandeau quand des vins sont à boire vite.
+- Dans **Vins > Mes vins** : filtres « Tous · À boire · En garde » et un bandeau quand des vins sont à boire vite.
 
 ## Plan de cave
 
 1. **Réglages > Ma cave > Mes rangements > Ajouter un rangement** : nom, type, nombre d'étagères (1 à 40) et de bouteilles par étagère (1 à 60). « Personnaliser étagère par étagère » permet de régler chaque étagère. En haut du formulaire, le **catalogue** (marque puis modèle) remplit le nom, le type et les étagères d'après la fiche du fabricant ; tout reste modifiable. L'étagère 1 est celle du haut.
-2. **Cave > Plan** : vos étagères vues de face. Chaque cercle est une place : plein (couleur du vin, ou statut), ou en pointillés (libre). Touchez une place libre pour y mettre une bouteille, une place occupée pour voir le vin, le déplacer (toucher une place libre le déplace, une place occupée échange les deux), le boire ou le retirer du plan.
+2. **Cave** : vos étagères vues de face. Chaque cercle est une place : plein (couleur du vin, ou statut), ou en pointillés (libre). Touchez une place libre pour y mettre une bouteille, une place occupée pour voir le vin, le déplacer (toucher une place libre le déplace, une place occupée échange les deux), le boire ou le retirer du plan.
 3. Sur la fiche d'un vin, la section **Emplacements** liste les places (les toucher les met en évidence sur le plan) et permet de **placer** les bouteilles qui ne le sont pas encore.
 
 Règles : une place ne contient qu'une bouteille, et un vin ne peut pas avoir plus de places que de bouteilles en cave. Si vous réduisez un rangement, les bouteilles hors limites deviennent « non placées » (après confirmation).
@@ -74,7 +83,7 @@ Largeur du plan : le champ **Bouteilles de front (largeur)** (1 à 20) fixe le n
 
 ## Statistiques et valeur de la cave
 
-- L'onglet **Stats** donne le nombre de bouteilles, la valeur d'achat, la valeur de marché estimée et la plus-value, puis des barres par couleur, statut, région, appellation, cépage et millésime. Toucher une barre de région, d'appellation ou de cépage ouvre la cave filtrée.
+- L'onglet **Stats** donne le nombre de bouteilles, la valeur d'achat, la valeur de marché estimée et la plus-value, puis des barres par couleur, statut, région, appellation, cépage et millésime. Toucher une barre de région, d'appellation ou de cépage ouvre Vins > Mes vins filtré.
 - Le **prix d'achat** (par bouteille, facultatif) se saisit à l'ajout ou dans « Modifier ».
 - Le **prix du marché** vient d'une recherche web faite par Claude (fiche vin > Valeur > « Estimer le prix du marché », ou Stats > « Estimer les prix manquants »). Il faut la clé API, et la **recherche web doit être activée** dans la console Anthropic. Chaque estimation lance jusqu'à 3 recherches web, facturées sur votre compte (10 $ les 1 000 recherches, plus la lecture des pages). Le résultat est une indication avec sa source et sa date, jamais une garantie.
 
@@ -99,11 +108,12 @@ puis ouvrir http://localhost:8000/ (le service worker fonctionne sur `localhost`
 
 - `index.html`, `manifest.webmanifest`, `sw.js` : page, manifeste d'installation, mode hors-ligne.
 - `css/` : styles et déclaration des polices.
-- `js/main.js` : navigation (`#/cave`, `#/souhaits`, `#/ajouter`, `#/vin/12`, `#/modifier/12`, `#/reglages`).
+- `js/main.js` : navigation (`#/cave` = plan, `#/vins`, `#/vins/historique`, `#/vins/envies`, `#/ajouter`, `#/vin/12`, `#/modifier/12`, `#/reglages`) et redirections des anciennes adresses ; `js/nav.js` mémorise l'écran d'origine d'une fiche.
 - `js/db.js` : base de données (Dexie) et toutes les opérations sur les vins.
 - `js/garde.js` (table de référence), `js/estimation.js` (calcul de la fenêtre), `js/frise.js` (frise).
 - `js/rangements.js`, `js/vue-plan.js`, `js/vue-rangement.js`, `js/modeles-caves.js` (plan de cave) ; `js/stats.js`, `js/vue-stats.js`, `js/prix.js` (statistiques, prix).
 - `js/scan.js` (scan d'étiquette, API Claude), `js/prefs.js` (réglages locaux : conservation, clé API).
+- `js/vue-vins.js` (Mes vins, Mes envies, sélecteur des sous-onglets) et `js/vue-historique.js` (Historique) : écran Vins.
 - `js/vue-*.js` : un fichier par écran. `js/ui.js` : boîtes de dialogue et petits composants.
 - `js/vue-plan3d.js`, `css/plan3d.css` : vue 3D du plan.
 - `vendor/dexie.mjs`, `vendor/three*.js`, `vendor/OrbitControls.js` (Three.js, licence MIT : `vendor/three-LICENSE.txt`), `fonts/`, `icons/` : bibliothèque, polices et icônes embarquées (rien n'est chargé depuis Internet).

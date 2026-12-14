@@ -7,7 +7,7 @@ import { ErreurScan, messageErreur } from './scan.js';
 import { lireCleApi } from './prefs.js';
 import { entete, feuille } from './ui.js';
 import { esc, pluriel, formaterEuros, PASTILLES } from './util.js';
-import { ouvrirListeAvecRecherche } from './vue-liste.js';
+import { ouvrirListeAvecRecherche } from './vue-vins.js';
 
 // Erreurs qui arrêtent tout le lot (inutile de continuer).
 const ERREURS_FATALES = ['cle', 'invalide', 'recherche-web', 'occupe', 'hors-ligne', 'reseau', 'http'];
@@ -98,7 +98,7 @@ export async function vueStats(racine, bilan = '') {
       ${section('Par millésime', millesimes, t.bouteilles)}
     </section>`;
 
-  // Toucher une barre : liste de la cave avec la recherche préremplie.
+  // Toucher une barre : Mes vins avec la recherche préremplie.
   racine.querySelectorAll('[data-recherche]').forEach((b) => b.addEventListener('click', () => {
     const libelle = b.dataset.recherche;
     ouvrirListeAvecRecherche(/non renseign/i.test(libelle) ? '' : libelle);

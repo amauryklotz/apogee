@@ -88,7 +88,7 @@ export function libererPlan3d() {
   const c = courant; courant = null;
   c.liberer();
 }
-window.addEventListener('hashchange', () => { if (location.hash !== '#/cave/plan') libererPlan3d(); });
+window.addEventListener('hashchange', () => { if (location.hash !== '#/cave') libererPlan3d(); });
 
 const html3d = `
   <div class="plan3d">

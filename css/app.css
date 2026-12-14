@@ -503,3 +503,17 @@ dialog.feuille::backdrop { background: rgba(58, 13, 24, 0.45); }
 /* Réglages : sous-sections techniques */
 .technique-bloc { margin-top: 18px; }
 .technique-bloc:first-of-type { margin-top: 4px; }
+
+/* ---------- Version 1.5 : onglet Vins (Historique, Mes vins, Mes envies) ---------- */
+.commutateur-3 { grid-template-columns: repeat(3, 1fr); }
+.commutateur-3 a { font-size: 15px; text-align: center; }
+.historique-mois { margin-top: 18px; }
+.historique-mois-titre { font-family: var(--police-titre); font-weight: 600; font-size: 22px; color: var(--bordeaux); margin-bottom: 6px; }
+.historique-liste { list-style: none; margin: 0; padding: 0; background: var(--blanc); border: 1px solid var(--bordure); border-radius: var(--rayon); overflow: hidden; }
+.historique-liste li + li { border-top: 1px solid var(--bordure); }
+.historique-ligne { display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 10px 14px; text-decoration: none; color: inherit; }
+.historique-ligne:active { background: var(--rose); }
+.historique-date { flex: none; width: 52px; font-size: 14px; color: var(--ardoise); }
+.historique-texte { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.historique-vin { font-size: 15px; line-height: 1.25; }
+.historique-note { font-size: 14px; color: var(--ardoise); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

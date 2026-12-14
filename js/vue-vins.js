@@ -1,44 +1,50 @@
-// Écrans « Ma cave » et « Souhaits » : même présentation, la cave ajoute la quantité et le statut.
+// Écran « Vins » : sous-onglets Historique, Mes vins (par défaut) et Mes envies.
 import { listerSouhaits } from './db.js';
 import { caveAvecStatuts } from './statuts.js';
-import { vuePlan } from './vue-plan.js';
+import { vueHistorique } from './vue-historique.js';
+import { venaitDUneFiche } from './nav.js';
 import { esc, normaliser, pastille, pastilleStatut, adressePhoto, pluriel, appellationMillesime, formaterDegre } from './util.js';
 import { URGENCE } from './estimation.js';
 
-export const vueCave = (racine) => afficher(racine, 'cave');
-export const vuePlanCave = (racine) => afficher(racine, 'cave', 'plan');
+export const vueMesVins = (racine) => afficher(racine, 'vins');
+export const vueEnvies = (racine) => afficher(racine, 'envies');
+export const vueHistoriqueVins = (racine) => afficher(racine, 'historique');
 
-// Recherche à préremplir à l'ouverture de la liste (depuis les statistiques).
-let rechercheInitiale = '';
+// Recherche à préremplir à l'ouverture de Mes vins (depuis les statistiques).
+let rechercheInitiale = null;
 export function ouvrirListeAvecRecherche(texte) {
   rechercheInitiale = texte;
   filtre = 'tous';
-  location.hash = '#/cave';
+  location.hash = '#/vins';
 }
-export const vueSouhaits = (racine) => afficher(racine, 'souhaits');
 
-// Filtre de la cave, gardé quand on va sur une fiche puis qu'on revient.
+// Filtre et recherche, gardés quand on va sur une fiche puis qu'on revient (sinon remis à zéro).
 let filtre = 'tous';
+const recherches = { vins: '', envies: '' };
 const FILTRES = [['tous', 'Tous'], ['boire', 'À boire'], ['garde', 'En garde']];
 
-// Sélecteur Liste · Plan en haut de l'écran Cave.
-const commutateur = (vue) => `<nav class="segments commutateur" aria-label="Affichage de la cave">
-  <a href="#/cave" ${vue === 'liste' ? 'aria-current="page"' : ''}>Liste</a>
-  <a href="#/cave/plan" ${vue === 'plan' ? 'aria-current="page"' : ''}>Plan</a></nav>`;
+const SOUS_ONGLETS = [['historique', 'Historique', '#/vins/historique'], ['vins', 'Mes vins', '#/vins'], ['envies', 'Mes envies', '#/vins/envies']];
+const TITRES = { historique: 'Historique', vins: 'Mes vins', envies: 'Mes envies' };
 
-async function afficher(racine, type, vue = 'liste') {
-  const estCave = type === 'cave';
+// Contrôle segmenté en haut de l'écran Vins.
+const commutateur = (actif) => `<nav class="segments commutateur commutateur-3" aria-label="Sections des vins">
+  ${SOUS_ONGLETS.map(([id, libelle, href]) => `<a href="${href}" data-sous-onglet="${id}" ${id === actif ? 'aria-current="page"' : ''}>${libelle}</a>`).join('')}</nav>`;
 
-  if (estCave && vue === 'plan') {
-    racine.innerHTML = `
-      <header class="entete entete-accueil">
-        <img class="logo" src="./icons/apogee-logo.svg" alt="" width="40" height="32">
-        <h1 class="entete-titre">Apogée</h1>
-      </header>
-      <section class="page">${commutateur('plan')}<div id="zone-plan"></div></section>`;
-    await vuePlan(racine.querySelector('#zone-plan'));
+const entete = (actif) => `<header class="entete entete-accueil">
+  <img class="logo" src="./icons/apogee-logo.svg" alt="" width="40" height="32">
+  <h1 class="entete-titre">${TITRES[actif]}</h1>
+</header>`;
+
+async function afficher(racine, sousOnglet) {
+  if (sousOnglet === 'historique') {
+    racine.innerHTML = `${entete('historique')}<section class="page">${commutateur('historique')}<div id="zone-historique"></div></section>`;
+    await vueHistorique(racine.querySelector('#zone-historique'));
     return;
   }
+  const estCave = sousOnglet === 'vins';
+  const retour = venaitDUneFiche();
+  if (!retour) { filtre = 'tous'; recherches.vins = ''; recherches.envies = ''; }
+  if (estCave && rechercheInitiale !== null) { recherches.vins = rechercheInitiale; rechercheInitiale = null; }
 
   // Statut de chaque vin (cave seulement).
   const elements = estCave ? await caveAvecStatuts() : await listerSouhaits();
@@ -54,10 +60,10 @@ async function afficher(racine, type, vue = 'liste') {
   racine.innerHTML = `
     <header class="entete entete-accueil">
       <img class="logo" src="./icons/apogee-logo.svg" alt="" width="40" height="32">
-      <h1 class="entete-titre">${estCave ? 'Apogée' : 'Souhaits'}</h1>
+      <h1 class="entete-titre">${TITRES[sousOnglet]}</h1>
     </header>
     <section class="page">
-      ${estCave ? commutateur('liste') : ''}
+      ${commutateur(sousOnglet)}
       <p class="resume" id="resume"></p>
       ${estCave && nbUrgents > 0 ? `<button type="button" class="bandeau-urgent" id="bandeau-urgent">
         ${pluriel(nbUrgents, 'vin', 'vins')} à boire vite</button>` : ''}
@@ -74,19 +80,19 @@ async function afficher(racine, type, vue = 'liste') {
   const zoneListe = racine.querySelector('#liste');
   const zoneResume = racine.querySelector('#resume');
   const champ = racine.querySelector('#recherche');
-  if (estCave && rechercheInitiale) { champ.value = rechercheInitiale; rechercheInitiale = ''; }
+  champ.value = recherches[sousOnglet];
 
   // Résumé : nombre de bouteilles (cave) ou de vins (souhaits).
   const totalBouteilles = elements.reduce((s, x) => s + x.ligne.quantite, 0);
   zoneResume.textContent = estCave
     ? `${pluriel(totalBouteilles, 'bouteille', 'bouteilles')} · ${pluriel(elements.length, 'vin', 'vins')}`
-    : pluriel(elements.length, 'vin souhaité', 'vins souhaités');
+    : pluriel(elements.length, 'envie', 'envies');
 
   if (elements.length === 0) {
     racine.querySelector('.recherche').hidden = true;
     zoneListe.innerHTML = `
       <div class="etat-vide">
-        <h2>${estCave ? 'Votre cave est vide' : 'Aucun vin souhaité'}</h2>
+        <h2>${estCave ? 'Votre cave est vide' : 'Aucune envie pour le moment'}</h2>
         <p>${estCave
           ? 'Ajoutez votre première bouteille pour commencer.'
           : 'Notez ici les vins que vous aimeriez acheter.'}</p>
@@ -139,6 +145,6 @@ async function afficher(racine, type, vue = 'liste') {
   const bandeau = racine.querySelector('#bandeau-urgent');
   if (bandeau) bandeau.addEventListener('click', () => changerFiltre('boire'));
 
-  champ.addEventListener('input', dessiner);
+  champ.addEventListener('input', () => { recherches[sousOnglet] = champ.value; dessiner(); });
   dessiner();
 }

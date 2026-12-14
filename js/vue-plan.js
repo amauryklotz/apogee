@@ -18,7 +18,7 @@ let ouverture = null; // demande venant d'un autre écran (fiche vin, stats…)
 // Prépare l'ouverture du plan depuis un autre écran : { rangementId, surligne (vinId), placer (vinId) }.
 export function ouvrirPlan(demande) {
   ouverture = demande;
-  location.hash = '#/cave/plan';
+  location.hash = '#/cave';
 }
 
 const nomVin = (vin) => vin.domaine || vin.cuvee || '';
@@ -30,6 +30,17 @@ const cleProjection = (id) => `apogee-projection-masquee-${id}`;
 const cleChoixModele = (id) => `apogee-choix-modele-masque-${id}`;
 // Modèle du catalogue dont la disposition tête-bêche a été mesurée (Liebherr WK 201-21).
 const modeleProjete = () => MODELES_CAVES.find((m) => m.modele.includes('WK 201-21') && m.disposition === 'tetebeche');
+
+// Écran Cave : directement le plan.
+export async function vuePlanCave(racine) {
+  racine.innerHTML = `
+    <header class="entete entete-accueil">
+      <img class="logo" src="./icons/apogee-logo.svg" alt="" width="40" height="32">
+      <h1 class="entete-titre">Cave</h1>
+    </header>
+    <section class="page"><div id="zone-plan"></div></section>`;
+  await vuePlan(racine.querySelector('#zone-plan'));
+}
 
 export async function vuePlan(zone) {
   // Entrée sur l'écran : on applique la demande éventuelle, sinon on repart de zéro.
