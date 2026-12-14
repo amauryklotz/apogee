@@ -359,8 +359,6 @@ dialog.feuille::backdrop { background: rgba(58, 13, 24, 0.45); }
 
 @media (prefers-reduced-motion: reduce) { .spinner { animation-duration: 3s; } }
 
-/* Pastille de couleur alignée sur le nom du vin quand la carte est haute */
-.carte > .pastille { align-self: flex-start; margin-top: 10px; }
 
 /* ---------- Version 1.2 : plan de cave, rangements, statistiques ---------- */
 .commutateur, .segments-couleur, .segments-cote { grid-template-columns: repeat(2, 1fr); }
@@ -517,3 +515,13 @@ dialog.feuille::backdrop { background: rgba(58, 13, 24, 0.45); }
 .historique-texte { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .historique-vin { font-size: 15px; line-height: 1.25; }
 .historique-note { font-size: 14px; color: var(--ardoise); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* ---------- Version 1.5.1 : vignette de remplacement (sans photo) ---------- */
+.vignette-vide {
+  flex: none; box-sizing: border-box; width: 40px; height: 52px; border-radius: 6px;
+  border: 1px solid #E6DCD6; display: flex; align-items: center; justify-content: center;
+}
+.vignette-vide svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; opacity: .85; }
+.carte > .carte-photo, .carte > .vignette-vide { align-self: flex-start; }
+.historique-ligne .vignette-compacte { width: 32px; height: 42px; }
+.historique-ligne .vignette-vide.vignette-compacte svg { width: 18px; height: 18px; }

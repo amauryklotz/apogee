@@ -53,6 +53,27 @@ export function pastille(couleur) {
   return `<span class="pastille${bordure}" style="background:${fond}" role="img" aria-label="${esc(couleur || 'Autre')}"></span>`;
 }
 
+// Vignette d'un vin : la photo de l'étiquette, ou à défaut un rectangle
+// de la même taille, teinté selon la couleur, avec une bouteille au trait.
+// `compacte` : version plus petite pour les lignes de l'Historique.
+export const VIGNETTES = {
+  'Rouge': { fond: '#F1E4E2', trait: '#6B1A2B' },
+  'Blanc': { fond: '#F6EFD9', trait: '#8C6A2F' },
+  'Rosé': { fond: '#F8E6E8', trait: '#B5586A' },
+  'Effervescent': { fond: '#FBF8F3', trait: '#6E6466' },
+  'Moelleux / liquoreux': { fond: '#FBF8F3', trait: '#6E6466' },
+  'Autre': { fond: '#FBF8F3', trait: '#6E6466' }
+};
+
+export function vignette(vin, { compacte = false } = {}) {
+  const classe = compacte ? ' vignette-compacte' : '';
+  if (vin.photo instanceof Blob) {
+    return `<img class="carte-photo${classe}" src="${adressePhoto(vin.photo)}" alt="" width="40" height="52">`;
+  }
+  const v = VIGNETTES[vin.couleur] || VIGNETTES.Autre;
+  return `<span class="vignette-vide${classe}" data-couleur="${esc(vin.couleur || 'Autre')}" style="background:${v.fond};color:${v.trait}" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 2.5h4V6c0 1.6 2.5 2.6 2.5 5.5V20a1.8 1.8 0 0 1-1.8 1.8H9.3A1.8 1.8 0 0 1 7.5 20v-8.5C7.5 8.6 10 7.6 10 6z"/><path d="M7.5 14.5h9"/></svg></span>`;
+}
+
 // « 3 bouteilles », « 1 bouteille ».
 export function pluriel(n, singulier, plurielTexte) {
   return `${n} ${n > 1 ? plurielTexte : singulier}`;

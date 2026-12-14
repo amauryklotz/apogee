@@ -3,7 +3,7 @@ import { listerSouhaits } from './db.js';
 import { caveAvecStatuts } from './statuts.js';
 import { vueHistorique } from './vue-historique.js';
 import { venaitDUneFiche } from './nav.js';
-import { esc, normaliser, pastille, pastilleStatut, adressePhoto, pluriel, appellationMillesime, formaterDegre } from './util.js';
+import { esc, normaliser, vignette, pastilleStatut, pluriel, appellationMillesime, formaterDegre } from './util.js';
 import { URGENCE } from './estimation.js';
 
 export const vueMesVins = (racine) => afficher(racine, 'vins');
@@ -123,9 +123,7 @@ async function afficher(racine, sousOnglet) {
     }
     zoneListe.innerHTML = visibles.map(({ vin, ligne, statut }) => `
       <a class="carte" href="#/vin/${vin.id}">
-        ${vin.photo instanceof Blob
-          ? `<img class="carte-photo" src="${adressePhoto(vin.photo)}" alt="" width="40" height="52">`
-          : pastille(vin.couleur)}
+        ${vignette(vin)}
         <span class="carte-texte">
           <span class="carte-domaine">${esc(vin.domaine || vin.cuvee)}</span>
           ${vin.domaine && vin.cuvee ? `<span class="carte-cuvee">${esc(vin.cuvee)}</span>` : ''}

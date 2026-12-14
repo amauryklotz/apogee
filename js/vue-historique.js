@@ -1,6 +1,6 @@
 // Vins > Historique : toutes les bouteilles bues, de la plus récente à la plus ancienne, regroupées par mois.
 import { db } from './db.js';
-import { esc, pastille, pluriel } from './util.js';
+import { esc, vignette, pluriel } from './util.js';
 
 const nomMois = (d) => {
   const t = d.toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' });
@@ -42,7 +42,7 @@ export async function vueHistorique(zone) {
       <ul class="historique-liste">
         ${g.lignes.map(({ c, vin, date }) => `<li><a class="historique-ligne" href="#/vin/${vin.id}">
           <span class="historique-date">${esc(jourCourt(date))}</span>
-          ${pastille(vin.couleur)}
+          ${vignette(vin, { compacte: true })}
           <span class="historique-texte">
             <span class="historique-vin"><strong>${esc(vin.domaine || vin.cuvee)}</strong>${vin.domaine && vin.cuvee ? ` ${esc(vin.cuvee)}` : ''}${vin.millesime ? ` ${vin.millesime}` : ''}</span>
             ${c.note ? `<span class="historique-note">${esc(c.note)}</span>` : ''}

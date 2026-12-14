@@ -3,6 +3,10 @@
 Application web progressive (PWA) pour iPhone. Pas de serveur, pas d'étape de build : ce sont des fichiers statiques.
 Les données (vins, cave, envies, historique, photos d'étiquettes) sont stockées **uniquement sur l'appareil** (IndexedDB).
 
+## Nouveautés 1.5.1
+
+- **Vignette de remplacement** : quand un vin n'a pas de photo, un rectangle sobre aux coins arrondis, teinté selon la couleur du vin et orné d'une bouteille au trait, remplace l'ancien point de couleur (Mes vins, Mes envies, Historique). L'Historique affiche aussi la vraie miniature quand elle existe.
+
 ## Nouveautés 1.5.0
 
 - **Nouvel onglet Vins**, qui remplace Souhaits dans la barre du bas (Cave, Vins, +, Stats, Réglages). Un contrôle segmenté en haut propose **Historique · Mes vins · Mes envies** ; toucher l'onglet Vins ouvre toujours **Mes vins**.
