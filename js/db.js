@@ -1,6 +1,6 @@
 // Base de données locale (IndexedDB, via Dexie) et toutes les opérations sur les données.
 import Dexie from '../vendor/dexie.mjs';
-import { lireConservation, ecrireConservation } from './prefs.js';
+import { lireConservation, ecrireConservation, lirePreferences, restaurerPreferences } from './prefs.js';
 
 export const db = new Dexie('apogee');
 
@@ -189,17 +189,27 @@ function dataUrlVersBlob(dataUrl) {
   return new Blob([octets], { type: m[1] || 'image/jpeg' });
 }
 
-// Format 3 : photos en data URL, réglages non secrets, rangements, positions, prix. La clé API n'est jamais exportée.
-export async function construireExport() {
+// Vrai si l'app ne contient encore rien (ni vin, ni rangement, ni envie) : cas d'une réinstallation.
+export async function baseVide() {
+  const [v, r, s] = await Promise.all([db.vins.count(), db.rangements.count(), db.souhaits.count()]);
+  return v + r + s === 0;
+}
+
+// Format 3 (1.7.0 : champs facultatifs « preferences » et « cleApi », les lecteurs plus anciens les ignorent).
+// Photos en data URL, préférences de la liste blanche, rangements, positions, prix.
+// La clé API n'y figure jamais en clair : cleApiChiffree (bloc déjà chiffré, voir chiffrement.js) ou rien.
+export async function construireExport({ cleApiChiffree = null } = {}) {
   const data = {};
   for (const nom of TABLES) data[nom] = await db[nom].toArray();
   data.vins = await Promise.all(data.vins.map(async ({ photo, ...vin }) => (
     photo instanceof Blob ? { ...vin, photoDataUrl: await blobVersDataUrl(photo) } : vin
   )));
-  return {
+  const sortie = {
     app: 'apogee', format: 3, exportedAt: maintenant(),
-    reglages: { conservation: lireConservation() }, data
+    reglages: { conservation: lireConservation() }, preferences: lirePreferences(), data
   };
+  if (cleApiChiffree) sortie.cleApi = cleApiChiffree;
+  return sortie;
 }
 
 // Vérifie le contenu d'un fichier de sauvegarde. Renvoie un message d'erreur, ou null si tout va bien.
@@ -258,5 +268,9 @@ export async function importerSauvegarde(obj) {
       await db[nom].bulkAdd(lignes);
     }
   });
-  if (obj.reglages && obj.reglages.conservation) ecrireConservation(obj.reglages.conservation);
+  if (obj.preferences && typeof obj.preferences === 'object') {
+    restaurerPreferences(obj.preferences, (obj.data.rangements || []).map((r) => r.id));
+  } else if (obj.reglages && obj.reglages.conservation) {
+    ecrireConservation(obj.reglages.conservation); // anciennes sauvegardes : seule la conservation existait
+  }
 }

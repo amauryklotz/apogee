@@ -3,6 +3,15 @@
 Application web progressive (PWA) pour iPhone. Pas de serveur, pas d'étape de build : ce sont des fichiers statiques.
 Les données (vins, cave, envies, historique, photos d'étiquettes) sont stockées **uniquement sur l'appareil** (IndexedDB).
 
+## Nouveautés 1.7.0
+
+- **Sauvegarde complète.** Sur iPhone, supprimer l'app de l'écran d'accueil efface ses données (IndexedDB, localStorage, clé API). L'export reste au **format 3**, enrichi de champs facultatifs : un lecteur 1.6.x lit encore le fichier (il ignore les champs inconnus) et une sauvegarde sans ces champs s'importe toujours, donc pas de format 4.
+- **`preferences`** : toutes les préférences non secrètes, par **liste blanche explicite** (`js/prefs.js`) : `apogee-conservation`, `apogee-plan-vue` (face / 3d), `apogee-plan3d-vides`, et par rangement `apogee-cote-<id>` (culs / cols), `apogee-projection-masquee-<id>`, `apogee-choix-modele-masque-<id>`. Exclus d'office : journal des erreurs, date du dernier export, marqueurs techniques, clé API, et toute future clé non déclarée. À l'import, clés inconnues et valeurs invalides sont écartées.
+- **Clé API chiffrée, facultative** : case « Inclure ma clé API (protégée par un mot de passe) », décochée par défaut (mot de passe de 8 caractères minimum, confirmé). Web Crypto : PBKDF2-SHA-256 (310 000 itérations, sel de 16 octets), AES-GCM 256 bits (IV de 12 octets). L'export contient `cleApi: { v: 1, kdf: 'PBKDF2-SHA256', iterations, sel, iv, donnees }` en base64, jamais la clé en clair. Le mot de passe n'est ni stocké ni journalisé. Le chiffrement étant asynchrone, on chiffre d'abord, puis un bouton « Partager la sauvegarde » lance le partage iOS depuis un nouveau toucher. Code : `js/chiffrement.js`.
+- **Import** (`js/restauration.js`) : si la sauvegarde contient `cleApi`, « Restaurer aussi la clé API » demande le mot de passe ; « Mot de passe incorrect » permet de réessayer, « Ignorer » importe le reste sans la clé.
+- **Restauration au premier lancement** : quand l'app est vide (aucun vin, rangement ni envie), Mes vins et la Cave proposent « Restaurer une sauvegarde » à côté de « Ajouter un vin ».
+- Textes d'aide dans Réglages > Technique > Sauvegarde (avertissement avant suppression de l'app, conseil Fichiers > iCloud Drive).
+
 ## Nouveautés 1.6.1
 
 - **Nouvelle couleur de charte : Rubis #9B1B3A**, plus vif, à la place du Bordeaux #6B1A2B. La teinte sombre associée (toasts, + appuyé, texte) passe de la Lie de vin #3A0D18 à **Lie de vin #4E0E1D** (même teinte, environ 18 % de luminosité). Les ombres, fonds translucides et la barre « À boire vite » de la frise sont recalculés ; le thème du navigateur (`theme-color`, manifeste), la vignette, les barres de statistiques, la vue 3D, le logo et les icônes de l'écran d'accueil suivent. Contrastes : Rubis sur ivoire 7,6:1, blanc sur Rubis 8,0:1, ivoire sur Lie de vin 14,1:1. **Sur iPhone**, iOS ne renouvelle souvent l'icône d'une app déjà installée qu'après l'avoir supprimée de l'écran d'accueil puis ajoutée de nouveau.
@@ -107,7 +116,7 @@ Largeur du plan : le champ **Bouteilles de front (largeur)** (1 à 20) fixe le n
 Si l'app est supprimée de l'écran d'accueil, ou si Safari efface ses données, **les vins sont perdus**.
 Pensez donc à **exporter régulièrement** (Réglages > Technique > Sauvegarde > Exporter mes données), par exemple une fois par mois, et à ranger le fichier `apogee-sauvegarde-AAAA-MM-JJ.json` dans iCloud Drive ou Fichiers.
 Un rappel s'affiche dans Réglages si le dernier export date de plus de 30 jours.
-Le fichier (format 3) contient aussi les photos, les rangements et positions, les prix et le réglage de conservation, mais **jamais la clé API**. Les sauvegardes des formats 1 et 2 restent importables.
+Le fichier (format 3) contient aussi les photos, les rangements et positions, les prix et les préférences (voir 1.7.0). La clé API n'y figure que si vous cochez l'option, **chiffrée par mot de passe**, jamais en clair. Les sauvegardes des formats 1 et 2 restent importables.
 Pour restaurer : Réglages > Technique > Sauvegarde > Importer une sauvegarde.
 
 ## Tester en local

@@ -1,5 +1,6 @@
 // Écran « Vins » : sous-onglets Historique, Mes vins (par défaut) et Mes envies.
-import { listerSouhaits } from './db.js';
+import { listerSouhaits, baseVide } from './db.js';
+import { boutonRestaurer, brancherRestaurer } from './restauration.js';
 import { caveAvecStatuts } from './statuts.js';
 import { vueHistorique } from './vue-historique.js';
 import { venaitDUneFiche } from './nav.js';
@@ -90,6 +91,7 @@ async function afficher(racine, sousOnglet) {
 
   if (elements.length === 0) {
     racine.querySelector('.recherche').hidden = true;
+    const vide = estCave && await baseVide(); // réinstallation probable : on propose la restauration
     zoneListe.innerHTML = `
       <div class="etat-vide">
         <h2>${estCave ? 'Votre cave est vide' : 'Aucune envie pour le moment'}</h2>
@@ -97,7 +99,9 @@ async function afficher(racine, sousOnglet) {
           ? 'Ajoutez votre première bouteille pour commencer.'
           : 'Notez ici les vins que vous aimeriez acheter.'}</p>
         <a class="bouton bouton-principal" href="#/ajouter">Ajouter un vin</a>
+        ${vide ? `<p class="secondaire">Vous avez réinstallé l'app ?</p>${boutonRestaurer()}` : ''}
       </div>`;
+    brancherRestaurer(zoneListe);
     return;
   }
 

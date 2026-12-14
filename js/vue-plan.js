@@ -1,5 +1,6 @@
 // Plan de cave vu de face : étagères, places, placement, déplacement, boire depuis le plan.
-import { boireBouteille } from './db.js';
+import { boireBouteille, baseVide } from './db.js';
+import { boutonRestaurer, brancherRestaurer } from './restauration.js';
 import { caveAvecStatuts } from './statuts.js';
 import {
   listerRangements, listerPositions, bouteillesNonPlacees, placerBouteille, deplacerBouteille,
@@ -61,10 +62,13 @@ async function dessiner(zone) {
   const [elements, rangements, positions] = await Promise.all([caveAvecStatuts(), listerRangements(), listerPositions()]);
 
   if (rangements.length === 0) {
+    const vide = await baseVide();
     zone.innerHTML = `<div class="etat-vide">
       <h2>Aucun rangement</h2>
       <p>Décrivez votre armoire ou vos casiers pour voir vos bouteilles de face.</p>
-      <a class="bouton bouton-principal" href="#/rangement/nouveau">Créer un rangement</a></div>`;
+      <a class="bouton bouton-principal" href="#/rangement/nouveau">Créer un rangement</a>
+      ${vide ? `<a class="bouton bouton-principal" href="#/ajouter">Ajouter un vin</a><p class="secondaire">Vous avez réinstallé l'app ?</p>${boutonRestaurer()}` : ''}</div>`;
+    brancherRestaurer(zone);
     return;
   }
 

@@ -1,6 +1,6 @@
 // Écran « Réglages » : sauvegarde (export / import), stockage, version.
-import { db, construireExport, verifierSauvegarde, importerSauvegarde } from './db.js';
-import { entete, confirmer, informer, toast } from './ui.js';
+import { db, construireExport } from './db.js';
+import { entete, confirmer, toast } from './ui.js';
 import { formaterDate, dateDuJour, pluriel, esc } from './util.js';
 import { CONSERVATION } from './garde.js';
 import { lireConservation, ecrireConservation, lireCleApi, ecrireCleApi, effacerCleApi } from './prefs.js';
@@ -8,6 +8,8 @@ import { lancerCompletion, vinsACompleter } from './completion.js';
 import { testerCle, messageErreur, ErreurScan } from './scan.js';
 import { listerRangements, totalPlaces, deplacerRangement, nbClayettes, aBase, TYPES_RANGEMENT } from './rangements.js';
 import { VERSION } from './version.js';
+import { importerFichier } from './restauration.js';
+import { chiffrerCle, MOT_DE_PASSE_MIN } from './chiffrement.js';
 import { lireJournal, viderJournal, texteJournal, ligneJournal } from './journal.js';
 
 const CLE_EXPORT = 'apogee.dernierExport';
@@ -29,8 +31,10 @@ async function etatPersistance() {
     : { ok: false, texte: 'Non accordé : le navigateur peut effacer les données en cas de manque de place. Exportez régulièrement.' };
 }
 
-// Le fichier d'export est préparé à l'avance (à l'affichage de l'écran) : sur iPhone,
+// Le fichier d'export (sans clé API) est préparé à l'avance (à l'affichage de l'écran) : sur iPhone,
 // navigator.share() doit être appelé tout de suite au clic, sans « await » avant.
+// Avec la clé API chiffrée, le chiffrement est asynchrone : on chiffre d'abord, puis un second bouton
+// « Partager la sauvegarde » lance le partage depuis un nouveau geste de l'utilisateur.
 let fichierPret = null;
 
 async function preparerExport() {
@@ -51,8 +55,8 @@ function telecharger(fichier) {
 }
 
 // Exporte : partage (iPhone) si possible, sinon téléchargement. Renvoie true si l'export a eu lieu.
-async function exporter() {
-  let fichier = fichierPret;
+async function exporter(fichierChiffre = null) {
+  let fichier = fichierChiffre || fichierPret;
   if (fichier && navigator.canShare && navigator.canShare({ files: [fichier] })) {
     try {
       // Aucun await avant cet appel : l'activation du clic est encore valide.
@@ -73,39 +77,12 @@ async function exporter() {
   return true;
 }
 
-// Importe un fichier choisi par l'utilisateur.
-async function importer(fichier) {
-  let contenu;
-  try {
-    contenu = JSON.parse(await fichier.text());
-  } catch {
-    return informer('Import impossible', "Ce fichier n'est pas un JSON valide.");
-  }
-  const probleme = verifierSauvegarde(contenu);
-  if (probleme) return informer('Import impossible', probleme);
-
-  const d = contenu.data;
-  const ok = await confirmer({
-    titre: 'Remplacer toutes les données ?',
-    message: `Les données actuelles seront effacées et remplacées par la sauvegarde `
-      + `(${pluriel(d.vins.length, 'vin', 'vins')}, ${pluriel(d.consommations.length, 'bouteille bue', 'bouteilles bues')}), `
-      + `exportée le ${formaterDate(contenu.exportedAt) || 'date inconnue'}.`,
-    libelleOk: 'Remplacer', danger: true
-  });
-  if (!ok) return;
-  try {
-    await importerSauvegarde(contenu);
-  } catch (erreur) {
-    return informer('Import impossible', `La restauration a échoué, vos données actuelles sont conservées. (${erreur.message})`);
-  }
-  toast('Sauvegarde restaurée');
-}
-
 export async function vueReglages(racine, options = {}) {
   const nbVins = await db.vins.count();
   const persistance = await etatPersistance();
   const rangements = await listerRangements();
   const nomType = Object.fromEntries(TYPES_RANGEMENT);
+  if (options.rafraichir && location.hash !== '#/reglages') return; // l'utilisateur est déjà parti : ne pas écraser l'écran suivant
 
   racine.innerHTML = `
     ${entete({ titre: 'Réglages' })}
@@ -174,9 +151,21 @@ export async function vueReglages(racine, options = {}) {
         <div class="technique-bloc" id="section-sauvegarde">
           <h3 class="sous-titre">Sauvegarde</h3>
           <p class="secondaire">Vos vins sont stockés uniquement sur cet appareil. Exportez-les régulièrement.</p>
+          <p class="aide-sauvegarde"><strong>Avant de supprimer l'app de l'écran d'accueil, exportez une sauvegarde : la suppression efface les données de l'app.</strong></p>
+          <p class="secondaire">Conseil : dans la feuille de partage, choisissez « Enregistrer dans Fichiers » puis iCloud Drive, pour retrouver la sauvegarde même si vous changez ou réinitialisez l'iPhone.</p>
           <p id="etat-export"></p>
+          <label class="choix-ligne" id="ligne-inclure-cle"><input type="checkbox" id="inclure-cle"><span>Inclure ma clé API (protégée par un mot de passe)</span></label>
+          <div id="bloc-mdp-export" hidden>
+            <label class="champ"><span>Mot de passe (8 caractères minimum)</span>
+              <input type="password" id="mdp-export" autocomplete="new-password" autocapitalize="off" spellcheck="false"></label>
+            <label class="champ"><span>Confirmer le mot de passe</span>
+              <input type="password" id="mdp-export2" autocomplete="new-password" autocapitalize="off" spellcheck="false"></label>
+            <p class="secondaire">Ce mot de passe n'est pas enregistré : sans lui, la clé de la sauvegarde ne peut pas être récupérée (vous pourrez toujours en créer une nouvelle).</p>
+            <p id="erreur-mdp-export" class="erreur" role="alert"></p>
+          </div>
           <div class="actions">
             <button type="button" class="bouton bouton-principal" id="bouton-export">Exporter mes données</button>
+            <button type="button" class="bouton bouton-principal" id="bouton-partager" hidden>Partager la sauvegarde</button>
             <button type="button" class="bouton bouton-secondaire" id="bouton-import">Importer une sauvegarde</button>
             <input type="file" id="fichier-import" accept="application/json,.json" hidden>
           </div>
@@ -313,8 +302,56 @@ export async function vueReglages(racine, options = {}) {
   majEtatExport();
   preparerExport(); // prêt avant le clic ; refait à chaque affichage (donc après un import)
 
-  racine.querySelector('#bouton-export').addEventListener('click', async () => {
-    if (await exporter()) { majEtatExport(); toast('Export terminé'); }
+  const caseCle = racine.querySelector('#inclure-cle');
+  const blocMdp = racine.querySelector('#bloc-mdp-export');
+  const champMdp = racine.querySelector('#mdp-export');
+  const champMdp2 = racine.querySelector('#mdp-export2');
+  const erreurMdp = racine.querySelector('#erreur-mdp-export');
+  const boutonExport = racine.querySelector('#bouton-export');
+  const boutonPartager = racine.querySelector('#bouton-partager');
+  let fichierChiffre = null;
+  const abandonnerChiffre = () => { fichierChiffre = null; boutonPartager.hidden = true; boutonExport.hidden = false; };
+  const viderMdp = () => { champMdp.value = ''; champMdp2.value = ''; };
+  if (!lireCleApi()) {
+    caseCle.disabled = true;
+    racine.querySelector('#ligne-inclure-cle span').textContent = 'Inclure ma clé API (protégée par un mot de passe) : aucune clé enregistrée';
+  }
+  [champMdp, champMdp2].forEach((c) => c.addEventListener('input', () => { erreurMdp.textContent = ''; }));
+  caseCle.addEventListener('change', () => {
+    blocMdp.hidden = !caseCle.checked;
+    erreurMdp.textContent = '';
+    viderMdp();
+    abandonnerChiffre();
+  });
+
+  boutonExport.addEventListener('click', async () => {
+    if (!caseCle.checked) {
+      if (await exporter()) { majEtatExport(); toast('Export terminé'); }
+      return;
+    }
+    erreurMdp.textContent = '';
+    const cle = lireCleApi();
+    if (!cle) { erreurMdp.textContent = 'Aucune clé API enregistrée à inclure.'; return; }
+    if (champMdp.value.length < MOT_DE_PASSE_MIN) { erreurMdp.textContent = `Le mot de passe doit faire au moins ${MOT_DE_PASSE_MIN} caractères.`; return; }
+    if (champMdp.value !== champMdp2.value) { erreurMdp.textContent = 'Les deux mots de passe ne sont pas identiques.'; return; }
+    boutonExport.disabled = true;
+    try {
+      const bloc = await chiffrerCle(cle, champMdp.value);
+      const sauvegarde = await construireExport({ cleApiChiffree: bloc });
+      fichierChiffre = new File([JSON.stringify(sauvegarde, null, 2)], `apogee-sauvegarde-${dateDuJour()}.json`, { type: 'application/json' });
+      viderMdp();
+      boutonExport.hidden = true;
+      boutonPartager.hidden = false; // le partage partira de ce nouveau toucher
+    } catch {
+      erreurMdp.textContent = 'Le chiffrement a échoué sur cet appareil.';
+    } finally {
+      boutonExport.disabled = false;
+    }
+  });
+  boutonPartager.addEventListener('click', async () => {
+    const fichier = fichierChiffre;
+    if (!fichier) return;
+    if (await exporter(fichier)) { abandonnerChiffre(); majEtatExport(); toast('Export terminé'); }
   });
 
   const champFichier = racine.querySelector('#fichier-import');
@@ -323,9 +360,9 @@ export async function vueReglages(racine, options = {}) {
     const fichier = champFichier.files[0];
     champFichier.value = '';
     if (fichier) {
-      await importer(fichier);
+      await importerFichier(fichier);
       // Rafraîchit les compteurs, sauf si on a déjà changé d'écran pendant l'import.
-      if (location.hash === '#/reglages') vueReglages(racine);
+      if (location.hash === '#/reglages') vueReglages(racine, { rafraichir: true });
     }
   });
 }
