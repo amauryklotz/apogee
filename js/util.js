@@ -38,7 +38,7 @@ export function dateDuJour() {
 export const COULEURS = ['Rouge', 'Blanc', 'Rosé', 'Effervescent', 'Moelleux / liquoreux', 'Autre'];
 
 export const PASTILLES = {
-  'Rouge': '#6B1A2B',
+  'Rouge': '#9B1B3A',
   'Blanc': '#E9DFC6',
   'Rosé': '#E8B4B0',
   'Effervescent': '#D9C98A',
@@ -57,7 +57,7 @@ export function pastille(couleur) {
 // de la même taille, teinté selon la couleur, avec une bouteille au trait.
 // `compacte` : version plus petite pour les lignes de l'Historique.
 export const VIGNETTES = {
-  'Rouge': { fond: '#F1E4E2', trait: '#6B1A2B' },
+  'Rouge': { fond: '#F1E4E2', trait: '#9B1B3A' },
   'Blanc': { fond: '#F6EFD9', trait: '#8C6A2F' },
   'Rosé': { fond: '#F8E6E8', trait: '#B5586A' },
   'Effervescent': { fond: '#FBF8F3', trait: '#6E6466' },
@@ -147,9 +147,9 @@ export function formaterEuros(montant, devise = 'EUR') {
 
 // Couleurs des statuts (comme les pastilles de statut), pour le plan de cave.
 export const COULEURS_STATUT = {
-  jeunesse: { fond: '#FFFFFF', bordure: '#6B1A2B' },
+  jeunesse: { fond: '#FFFFFF', bordure: '#9B1B3A' },
   maturite: { fond: '#F1E4E2', bordure: '#D9C2BF' },
   apogee: { fond: '#C9A66B', bordure: '#A8854A' },
-  declin: { fond: '#6B1A2B', bordure: '#6B1A2B' },
+  declin: { fond: '#9B1B3A', bordure: '#9B1B3A' },
   passe: { fond: '#EDE8E7', bordure: '#C9BFBE' }
 };

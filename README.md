@@ -3,6 +3,10 @@
 Application web progressive (PWA) pour iPhone. Pas de serveur, pas d'étape de build : ce sont des fichiers statiques.
 Les données (vins, cave, envies, historique, photos d'étiquettes) sont stockées **uniquement sur l'appareil** (IndexedDB).
 
+## Nouveautés 1.6.1
+
+- **Nouvelle couleur de charte : Rubis #9B1B3A**, plus vif, à la place du Bordeaux #6B1A2B. La teinte sombre associée (toasts, + appuyé, texte) passe de la Lie de vin #3A0D18 à **Lie de vin #4E0E1D** (même teinte, environ 18 % de luminosité). Les ombres, fonds translucides et la barre « À boire vite » de la frise sont recalculés ; le thème du navigateur (`theme-color`, manifeste), la vignette, les barres de statistiques, la vue 3D, le logo et les icônes de l'écran d'accueil suivent. Contrastes : Rubis sur ivoire 7,6:1, blanc sur Rubis 8,0:1, ivoire sur Lie de vin 14,1:1. **Sur iPhone**, iOS ne renouvelle souvent l'icône d'une app déjà installée qu'après l'avoir supprimée de l'écran d'accueil puis ajoutée de nouveau.
+
 ## Nouveautés 1.6.0
 
 - **Le + ouvre directement l'appareil photo** (caméra arrière), depuis n'importe quel onglet, sans menu à trois choix. La photo prise lance aussitôt le scan sur l'écran d'ajout (progression, formulaire prérempli, « Ajouter à la cave / à mes envies »). Si on annule la caméra, l'écran d'ajout s'ouvre avec le formulaire et les actions discrètes « Reprendre une photo », « Choisir dans la photothèque » (input sans `capture`) et la saisie manuelle. Sans clé API, le + ouvre le formulaire manuel avec le lien « Ajoutez une clé API pour scanner les étiquettes ». Code : `js/camera.js`.

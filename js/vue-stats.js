@@ -13,7 +13,7 @@ import { ouvrirListeAvecRecherche } from './vue-vins.js';
 const ERREURS_FATALES = ['cle', 'invalide', 'recherche-web', 'occupe', 'serveur', 'credit', 'delai', 'hors-ligne', 'reseau', 'http'];
 
 // Pour le fond de chaque barre : { fond, contour }. Le contour garde la barre visible sur la piste (contraste non textuel >= 3:1).
-const BORDEAUX = '#6B1A2B';
+const BORDEAUX = '#9B1B3A';
 const OR_FONCE = '#8C6A2F';
 const ARDOISE = '#6E6466';
 const BARRES_STATUT = {

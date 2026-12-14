@@ -11,7 +11,7 @@
 .plan3d-pastille { position: relative; width: 34px; height: 20px; border-radius: 10px; background: var(--bordure); transition: background .15s; }
 .plan3d-pastille::after {
   content: ''; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%;
-  background: var(--blanc); box-shadow: 0 1px 2px rgba(58, 13, 24, .35); transition: transform .15s;
+  background: var(--blanc); box-shadow: 0 1px 2px rgba(78, 14, 29, .35); transition: transform .15s;
 }
 .plan3d-interrupteur[aria-checked="true"] { border-color: var(--bordeaux); }
 .plan3d-interrupteur[aria-checked="true"] .plan3d-pastille { background: var(--bordeaux); }
@@ -27,7 +27,7 @@
 .plan3d-encart {
   position: absolute; left: 10px; right: 10px; bottom: 10px; display: flex; align-items: center; justify-content: space-between; gap: 10px;
   padding: 12px 12px 12px 16px; background: var(--ivoire); border: 1px solid var(--or); border-radius: 14px;
-  box-shadow: 0 6px 20px rgba(58, 13, 24, .28);
+  box-shadow: 0 6px 20px rgba(78, 14, 29, .28);
 }
 .plan3d-encart-haut { bottom: auto; top: 10px; }
 .plan3d-encart-texte { display: flex; flex-direction: column; min-width: 0; gap: 1px; color: var(--lie); }
