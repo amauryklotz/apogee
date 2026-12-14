@@ -85,10 +85,10 @@ export function lirePrixMarche(textes) {
 async function demander(cle, messages, signal) {
   const corps = (avecCallers) => ({ model: MODELE, max_tokens: 1500, tools: [outilRecherche(avecCallers)], messages });
   try {
-    return await appeler(cle, corps(true), signal);
+    return await appeler(cle, corps(true), signal, { etape: 'prix' });
   } catch (erreur) {
     if (erreur.type === 'http' && erreur.statut === 400) {
-      if (/allowed_callers/i.test(erreur.detail)) return appeler(cle, corps(false), signal);
+      if (/allowed_callers/i.test(erreur.detail)) return appeler(cle, corps(false), signal, { etape: 'prix' });
       if (/web.?search/i.test(erreur.detail) && /(disabl|not enabled|not allowed|enable)/i.test(erreur.detail)) {
         throw new ErreurScan('recherche-web', 400);
       }

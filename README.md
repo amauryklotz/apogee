@@ -3,6 +3,13 @@
 Application web progressive (PWA) pour iPhone. Pas de serveur, pas d'étape de build : ce sont des fichiers statiques.
 Les données (vins, cave, envies, historique, photos d'étiquettes) sont stockées **uniquement sur l'appareil** (IndexedDB).
 
+## Nouveautés 1.6.0
+
+- **Le + ouvre directement l'appareil photo** (caméra arrière), depuis n'importe quel onglet, sans menu à trois choix. La photo prise lance aussitôt le scan sur l'écran d'ajout (progression, formulaire prérempli, « Ajouter à la cave / à mes envies »). Si on annule la caméra, l'écran d'ajout s'ouvre avec le formulaire et les actions discrètes « Reprendre une photo », « Choisir dans la photothèque » (input sans `capture`) et la saisie manuelle. Sans clé API, le + ouvre le formulaire manuel avec le lien « Ajoutez une clé API pour scanner les étiquettes ». Code : `js/camera.js`.
+- **Scan plus fiable** : `max_tokens` passé à 2048 (scan) et 1024 (complétion) ; réponse tronquée ou JSON invalide : une nouvelle tentative avec « uniquement le JSON » et `max_tokens` doublé ; JSON toléré avec texte autour ou clôture ```json ; une nouvelle tentative automatique après 1,5 s sur 429, 529, 500, 502, 503, 504, réseau ou délai (60 s par appel), jamais sur 400 ou 401 ; image : repli `<img>` si `createImageBitmap` échoue, avertissement si la photo fait moins de 600 px.
+- **Messages précis** (clé invalide, crédit épuisé, serveur surchargé, délai dépassé, pas de réseau, réponse incomplète, étiquette illisible), chacun avec « Réessayer » (même photo) et « Saisir à la main ». « Étiquette illisible » ne s'affiche plus que si la réponse est un JSON valide sans domaine, cuvée ni appellation.
+- **Journal des erreurs** (Réglages > Technique > « Journal des erreurs de scan ») : 30 dernières erreurs dans `localStorage` (`apogee-journal-scan`) avec date, étape, code HTTP, type, message court, taille de l'image envoyée, `stop_reason` et durée ; jamais la clé ni l'image. Boutons « Copier le journal » et « Vider ». Code : `js/journal.js`.
+
 ## Nouveautés 1.5.1
 
 - **Vignette de remplacement** : quand un vin n'a pas de photo, un rectangle sobre aux coins arrondis, teinté selon la couleur du vin et orné d'une bouteille au trait, remplace l'ancien point de couleur (Mes vins, Mes envies, Historique). L'Historique affiche aussi la vraie miniature quand elle existe.

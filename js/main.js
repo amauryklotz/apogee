@@ -9,6 +9,8 @@ import { vueFiche } from './vue-fiche.js';
 import { vueReglages, exportEnRetard } from './vue-reglages.js';
 import { db } from './db.js';
 import { libererPhotos } from './util.js';
+import { ouvrirCamera, preparerCamera, demanderFormulaireManuel } from './camera.js';
+import { lireCleApi } from './prefs.js';
 
 const racine = document.getElementById('vue');
 
@@ -70,6 +72,15 @@ async function majPointRappel() {
   point.hidden = !(exportEnRetard() && (await db.vins.count()) > 0);
 }
 document.addEventListener('apogee:export', majPointRappel);
+
+/* ---------- Bouton + : directement l'appareil photo ---------- */
+// Le click() de l'input doit partir dans le gestionnaire du toucher, sans await ni navigation avant (activation utilisateur iOS).
+preparerCamera();
+document.querySelector('.onglet-ajout').addEventListener('click', (e) => {
+  if (!lireCleApi()) { demanderFormulaireManuel(); return; } // sans clé : le lien mène au formulaire manuel
+  e.preventDefault();
+  ouvrirCamera();
+});
 
 /* ---------- Stockage persistant ---------- */
 // Au premier lancement, on demande au navigateur de ne pas effacer nos données.

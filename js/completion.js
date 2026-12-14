@@ -91,11 +91,11 @@ export async function lancerCompletion({ limite = null } = {}) {
       } catch (erreur) {
         const type = erreur instanceof ErreurScan ? erreur.type : 'autre';
         // Clé ou crédit : on arrête tout le lot, sans rien noter.
-        if (type === 'invalide' || (type === 'http' && erreur.statut === 400)) { erreurArret = erreur; break; }
+        if (type === 'invalide' || type === 'credit' || (type === 'http' && erreur.statut === 400)) { erreurArret = erreur; break; }
         const essais = ((vin.completionAuto && vin.completionAuto.statut === 'erreur' && vin.completionAuto.essais) || 0) + 1;
         await db.vins.update(vin.id, { completionAuto: { date: new Date().toISOString(), statut: 'erreur', essais, signature: signature(vin), v: VERSION_COMPLETION } });
         traites++;
-        if (type === 'hors-ligne' || type === 'reseau' || type === 'occupe') { erreurArret = erreur; break; }
+        if (['hors-ligne', 'reseau', 'delai', 'occupe', 'serveur'].includes(type)) { erreurArret = erreur; break; }
         continue;
       }
       const apres = { ...vin, ...modifs };

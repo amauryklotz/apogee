@@ -8,6 +8,7 @@ import { lancerCompletion, vinsACompleter } from './completion.js';
 import { testerCle, messageErreur, ErreurScan } from './scan.js';
 import { listerRangements, totalPlaces, deplacerRangement, nbClayettes, aBase, TYPES_RANGEMENT } from './rangements.js';
 import { VERSION } from './version.js';
+import { lireJournal, viderJournal, texteJournal, ligneJournal } from './journal.js';
 
 const CLE_EXPORT = 'apogee.dernierExport';
 const JOURS_RAPPEL = 30;
@@ -159,6 +160,17 @@ export async function vueReglages(racine, options = {}) {
           <p class="secondaire">La clé reste sur cet iPhone. Les photos d'étiquette sont envoyées à Anthropic pour être lues. Chaque scan est facturé sur votre compte.</p>
         </div>
 
+        <div class="technique-bloc" id="section-journal">
+          <details class="repliable" id="journal-details"><summary>Journal des erreurs de scan</summary>
+            <div id="journal-contenu"></div>
+            <div class="journal-actions">
+              <button type="button" class="bouton bouton-secondaire" id="journal-copier">Copier le journal</button>
+              <button type="button" class="bouton bouton-danger-discret" id="journal-vider">Vider</button>
+            </div>
+            <p class="secondaire">Les 30 dernières erreurs, sans clé API ni photo. Utile pour comprendre un échec : copiez-le et envoyez-le.</p>
+          </details>
+        </div>
+
         <div class="technique-bloc" id="section-sauvegarde">
           <h3 class="sous-titre">Sauvegarde</h3>
           <p class="secondaire">Vos vins sont stockés uniquement sur cet appareil. Exportez-les régulièrement.</p>
@@ -184,6 +196,30 @@ export async function vueReglages(racine, options = {}) {
     </section>`;
 
   if (options.versCle) { setTimeout(() => { const c = racine.querySelector('#section-cle'); if (c) c.scrollIntoView({ block: 'start' }); }, 50); } // après le retour en haut de page du routeur ; lien « Aucune clé API enregistrée »
+
+  /* Journal des erreurs de scan */
+  const zoneJournal = racine.querySelector('#journal-contenu');
+  const dessinerJournal = () => {
+    const liste = lireJournal().slice().reverse();
+    zoneJournal.innerHTML = liste.length
+      ? `<ul class="journal-liste">${liste.map((e) => `<li><span class="journal-type">${esc(e.etape)} · ${esc(e.type)}</span><br>${esc(ligneJournal(e))}</li>`).join('')}</ul>`
+      : '<p class="secondaire">Aucune erreur enregistrée.</p>';
+  };
+  dessinerJournal();
+  racine.querySelector('#journal-copier').addEventListener('click', async () => {
+    const texte = texteJournal();
+    try {
+      await navigator.clipboard.writeText(texte);
+    } catch {
+      const zone = document.createElement('textarea'); // repli : copie par sélection
+      zone.value = texte; zone.style.position = 'fixed'; zone.style.opacity = '0';
+      document.body.append(zone); zone.select();
+      try { document.execCommand('copy'); } catch { /* rien de plus à tenter */ }
+      zone.remove();
+    }
+    toast('Journal copié');
+  });
+  racine.querySelector('#journal-vider').addEventListener('click', () => { viderJournal(); dessinerJournal(); toast('Journal vidé'); });
 
   /* Ordre des rangements */
   racine.querySelectorAll('[data-sens]').forEach((b) => b.addEventListener('click', async () => {

@@ -5,6 +5,7 @@ import { entete, selecteurQuantite, toast } from './ui.js';
 import { retourOrigine } from './nav.js';
 import { lireCleApi } from './prefs.js';
 import { preparerImage, lireEtiquette, completerChamps, messageErreur, ErreurScan } from './scan.js';
+import { ouvrirCamera, consommerIntention, surPhoto } from './camera.js';
 
 const ICONE_APPAREIL = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l1.5-2.5h7L17 8h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13" r="3.6"/></svg>`;
 
@@ -175,9 +176,19 @@ export async function vueFormulaire(racine, id = null) {
       <button type="button" class="bouton bouton-principal bouton-scan" id="bouton-scan">${ICONE_APPAREIL}<span>Scanner l'étiquette</span></button>
       <input type="file" id="fichier-scan" accept="image/*" hidden>
       <p class="scan-chargement" id="scan-chargement" role="status" hidden><i class="spinner" aria-hidden="true"></i> Lecture de l'étiquette en cours…</p>
+      <p class="secondaire scan-avertissement" id="scan-avertissement" role="status" hidden>Cette photo est petite : la lecture peut être moins fiable. Rapprochez-vous si le résultat est faux.</p>
       <p class="erreur" id="scan-erreur" role="alert"></p>
+      <div class="scan-erreur-actions" id="scan-erreur-actions" hidden>
+        <button type="button" class="bouton bouton-principal" id="erreur-reessayer">Réessayer</button>
+        <button type="button" class="bouton bouton-secondaire" id="erreur-manuelle">Saisir à la main</button>
+      </div>
       <a href="#/reglages/cle" id="scan-reglages" class="lien-discret" hidden>Ouvrir les Réglages</a>
-      <button type="button" class="lien-discret" id="saisie-manuelle">Saisir à la main</button>
+      <a href="#/reglages/cle" id="lien-cle" class="lien-discret" hidden>Ajoutez une clé API pour scanner les étiquettes</a>
+      <div class="actions-scan" id="actions-scan">
+        <button type="button" class="lien-discret" id="reprendre-photo" hidden>Reprendre une photo</button>
+        <button type="button" class="lien-discret" id="choisir-photo">Choisir dans la photothèque</button>
+        <button type="button" class="lien-discret" id="saisie-manuelle">Saisir à la main</button>
+      </div>
     </section>`}
     <div class="page photo-scan" id="zone-photo" hidden>
       <img id="photo-scan" alt="Photo de l'étiquette">
@@ -328,42 +339,84 @@ export async function vueFormulaire(racine, id = null) {
 
   // Scan d'étiquette (ajout seulement).
   let photo = null; // miniature (Blob) du scan
+  let fichierCourant = null; // photo en cours (pour « Réessayer » sans en reprendre une)
+  let imagePrete = null; // image déjà réduite : « Réessayer » ne la recalcule pas
+  let occupe = false;
   const el = (idElement) => racine.querySelector('#' + idElement);
   const afficherFormulaire = () => { form.hidden = false; };
+  const boutonsPhoto = ['bouton-scan', 'reprendre-photo', 'choisir-photo'];
+  const bloquer = (oui) => { for (const i of boutonsPhoto) el(i).disabled = oui; el('erreur-reessayer').disabled = oui; };
+
+  // Arrivée depuis le + (photo prise, caméra annulée, ou pas de clé) : ce que l'écran propose.
+  const intention = consommerIntention();
+  const venuDuPlus = Boolean(intention.photo || intention.annule || intention.manuel);
+  if (venuDuPlus) {
+    el('bouton-scan').hidden = true; // la caméra s'ouvre déjà depuis le + : actions secondaires seulement
+    el('saisie-manuelle').hidden = true; // le formulaire est le mode manuel
+    el('reprendre-photo').hidden = false;
+  }
+  if (intention.annule || intention.manuel) { afficherFormulaire(); }
+  if (intention.manuel) {
+    for (const i of boutonsPhoto) el(i).hidden = true;
+    el('lien-cle').hidden = false;
+  }
+
   el('saisie-manuelle').addEventListener('click', () => {
     afficherFormulaire();
     form.elements.domaine.focus();
   });
-  el('bouton-scan').addEventListener('click', () => {
+  el('erreur-manuelle').addEventListener('click', () => {
     el('scan-erreur').textContent = '';
+    el('scan-erreur-actions').hidden = true;
     el('scan-reglages').hidden = true;
-    // Sans clé ou hors ligne, inutile d'ouvrir l'appareil photo.
-    if (!lireCleApi()) return erreurScan(new ErreurScan('cle'), true);
-    if (!navigator.onLine) return erreurScan(new ErreurScan('hors-ligne'), false);
-    el('fichier-scan').click();
+    afficherFormulaire();
+    form.elements.domaine.focus();
   });
+  // Sans clé ou hors ligne, inutile d'ouvrir l'appareil photo depuis cet écran.
+  const ouvrirAppareil = () => {
+    el('scan-erreur').textContent = '';
+    el('scan-erreur-actions').hidden = true;
+    el('scan-reglages').hidden = true;
+    if (!lireCleApi()) return erreurScan(new ErreurScan('cle'));
+    if (!navigator.onLine) return erreurScan(new ErreurScan('hors-ligne'));
+    ouvrirCamera(); // synchrone, dans le geste de l'utilisateur
+  };
+  el('bouton-scan').addEventListener('click', ouvrirAppareil);
+  el('reprendre-photo').addEventListener('click', ouvrirAppareil);
+  // Photothèque : input sans « capture », iOS propose photothèque et fichiers.
+  el('choisir-photo').addEventListener('click', () => el('fichier-scan').click());
 
-  function erreurScan(erreur, versReglages) {
+  function erreurScan(erreur) {
     el('scan-erreur').textContent = messageErreur(erreur);
-    el('scan-reglages').hidden = !versReglages;
+    const reglages = ['cle', 'invalide', 'credit'].includes(erreur.type);
+    el('scan-reglages').hidden = !reglages;
+    el('scan-erreur-actions').hidden = erreur.type === 'cle'; // sans clé : rien à réessayer
   }
 
-  el('fichier-scan').addEventListener('change', async () => {
-    const fichier = el('fichier-scan').files[0];
-    el('fichier-scan').value = '';
-    if (!fichier) return;
+  // Lance (ou relance) le scan de la photo courante.
+  async function executer() {
+    if (occupe || !fichierCourant) return;
+    occupe = true;
     el('scan-erreur').textContent = '';
+    el('scan-erreur-actions').hidden = true;
+    el('scan-reglages').hidden = true;
+    el('scan-avertissement').hidden = true;
     el('scan-chargement').hidden = false;
-    el('bouton-scan').disabled = true;
+    bloquer(true);
     try {
-      const image = await preparerImage(fichier);
-      photo = image.miniature;
-      el('photo-scan').src = adressePhoto(photo);
-      el('zone-photo').hidden = false;
+      if (!imagePrete) {
+        imagePrete = await preparerImage(fichierCourant);
+        photo = imagePrete.miniature;
+        el('photo-scan').src = adressePhoto(photo);
+        el('zone-photo').hidden = false;
+      }
       // Même en cas d'échec ensuite, la photo est gardée et la saisie manuelle reste possible.
       afficherFormulaire();
+      el('scan-avertissement').hidden = !imagePrete.petite;
+      if (!lireCleApi()) return erreurScan(new ErreurScan('cle'));
+      if (!navigator.onLine) return erreurScan(new ErreurScan('hors-ligne'));
       try {
-        const lu = await lireEtiquette(lireCleApi(), image.base64);
+        const lu = await lireEtiquette(lireCleApi(), imagePrete.base64, imagePrete.info);
         const deduit = prerempli(form, lu);
         couleurTouchee = lu.couleur.valeur !== null;
         el('bandeau-verif').textContent = deduit
@@ -373,16 +426,34 @@ export async function vueFormulaire(racine, id = null) {
         el('saisie-manuelle').hidden = true;
         el('bouton-scan').querySelector('span').textContent = 'Scanner une autre étiquette';
       } catch (erreur) {
-        erreurScan(erreur instanceof ErreurScan ? erreur : new ErreurScan('autre'), false);
+        erreurScan(erreur instanceof ErreurScan ? erreur : new ErreurScan('autre'));
         if (!(erreur instanceof ErreurScan)) console.error('Scan : erreur inattendue', erreur.name);
       }
     } catch (erreur) {
-      erreurScan(erreur instanceof ErreurScan ? erreur : new ErreurScan('image'), false);
+      imagePrete = null;
+      erreurScan(erreur instanceof ErreurScan ? erreur : new ErreurScan('image'));
     } finally {
       el('scan-chargement').hidden = true;
-      el('bouton-scan').disabled = false;
+      bloquer(false);
+      occupe = false;
     }
+  }
+
+  // Nouvelle photo (caméra du +, « Reprendre », photothèque).
+  function nouvellePhoto(fichier) {
+    if (occupe || !fichier) return;
+    fichierCourant = fichier;
+    imagePrete = null;
+    executer();
+  }
+  el('erreur-reessayer').addEventListener('click', executer);
+  surPhoto(el('zone-scan'), nouvellePhoto);
+  el('fichier-scan').addEventListener('change', () => {
+    const fichier = el('fichier-scan').files[0];
+    el('fichier-scan').value = '';
+    nouvellePhoto(fichier);
   });
+  if (intention.photo) nouvellePhoto(intention.photo);
 
   // Ajout : deux destinations possibles.
   const quantite = selecteurQuantite(1, 1);

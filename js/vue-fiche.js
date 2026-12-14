@@ -325,7 +325,7 @@ export async function vueFiche(racine, id) {
       } catch (e1) {
         const type = e1 instanceof ErreurScan ? e1.type : 'autre';
         // Clé invalide ou crédit : on arrête tout, sans chercher le prix.
-        if (type === 'invalide' || (type === 'http' && e1.statut === 400)) {
+        if (type === 'invalide' || type === 'credit' || (type === 'http' && e1.statut === 400)) {
           erreur.textContent = messageErreur(e1);
           bouton.disabled = false; chargement.hidden = true;
           return;

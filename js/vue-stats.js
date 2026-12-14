@@ -10,7 +10,7 @@ import { esc, pluriel, formaterEuros, PASTILLES } from './util.js';
 import { ouvrirListeAvecRecherche } from './vue-vins.js';
 
 // Erreurs qui arrêtent tout le lot (inutile de continuer).
-const ERREURS_FATALES = ['cle', 'invalide', 'recherche-web', 'occupe', 'hors-ligne', 'reseau', 'http'];
+const ERREURS_FATALES = ['cle', 'invalide', 'recherche-web', 'occupe', 'serveur', 'credit', 'delai', 'hors-ligne', 'reseau', 'http'];
 
 // Pour le fond de chaque barre : { fond, contour }. Le contour garde la barre visible sur la piste (contraste non textuel >= 3:1).
 const BORDEAUX = '#6B1A2B';
